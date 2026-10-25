@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- `bmbox up` stops before replacing the saved topology when the previous
+  lab state is corrupt or was written by a newer bmbox.
 
 ## [0.1.0] - 2026-10-26
 
