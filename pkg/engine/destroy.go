@@ -280,7 +280,12 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 		log("    %-10s firewall rule removed", strings.TrimPrefix(o, lab+"/"))
 	}
 	for _, c := range p.sysctls {
-		if otherLabNeeds(ws, lab, c.Key) {
+		needed, err := otherLabNeeds(ws, lab, c.Key)
+		if err != nil {
+			fail(fmt.Errorf("check whether another lab needs sysctl %s: %w", c.Key, err))
+			continue
+		}
+		if needed {
 			log("    sysctl %s kept at %s (used by another lab)", c.Key, c.New)
 			continue
 		}
@@ -308,21 +313,27 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 
 // otherLabNeeds reports whether another lab's state also changed key, in
 // which case restoring it would break that lab.
-func otherLabNeeds(ws *workspace.Workspace, lab, key string) bool {
-	labs, _ := ws.Labs()
+func otherLabNeeds(ws *workspace.Workspace, lab, key string) (bool, error) {
+	labs, err := ws.Labs()
+	if err != nil {
+		return false, err
+	}
 	for _, other := range labs {
 		if other == lab {
 			continue
 		}
-		st, _ := ws.LoadState(other)
+		st, err := ws.LoadState(other)
+		if err != nil {
+			return false, fmt.Errorf("load state for lab %q: %w", other, err)
+		}
 		if st == nil {
 			continue
 		}
 		for _, c := range st.Sysctls {
 			if c.Key == key {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }

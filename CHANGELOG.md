@@ -12,6 +12,8 @@ versions may change behaviour.
   only known from the remembered tool paths.
 - `bmbox up` stops before replacing the saved topology when the previous
   lab state is corrupt or was written by a newer bmbox.
+- `bmbox destroy` keeps shared sysctls unchanged if another lab's state
+  cannot be read, rather than risking disruption to that lab.
 
 ## [0.1.0] - 2026-10-26
 

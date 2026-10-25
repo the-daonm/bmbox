@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -60,6 +62,34 @@ spec:
 	}
 	if got := strings.Join(nets, ","); got != "pxe=bmb-lab1-pxe,ext=br-ext,stale=bmb-lab1-stale" {
 		t.Errorf("networks = %s", got)
+	}
+}
+
+func TestOtherLabNeedsPropagatesUnreadableState(t *testing.T) {
+	ws := &workspace.Workspace{Root: t.TempDir()}
+	key := "net.ipv4.ip_forward"
+	if err := ws.SaveState(&workspace.LabState{
+		Lab:     "other",
+		Sysctls: []workspace.SysctlState{{Key: key, Old: "0", New: "1"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	needed, err := otherLabNeeds(ws, "lab1", key)
+	if err != nil || !needed {
+		t.Fatalf("other lab needs sysctl: needed=%v err=%v", needed, err)
+	}
+
+	statePath := filepath.Join(ws.LabDir("other"), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	needed, err = otherLabNeeds(ws, "lab1", key)
+	if err == nil {
+		t.Fatal("expected unreadable lab state to be reported")
+	}
+	if needed {
+		t.Fatal("cannot determine whether another lab needs the sysctl")
 	}
 }
 
