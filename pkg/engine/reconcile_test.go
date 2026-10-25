@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/the-daonm/bmbox/pkg/topology"
+	"github.com/the-daonm/bmbox/pkg/workspace"
 )
 
 func TestFindOrphans(t *testing.T) {
@@ -106,5 +107,29 @@ func TestGivenPassword(t *testing.T) {
 	}
 	if _, err := givenPassword(node(topology.BMC{Type: "ipmi", Password: "123456789012345678901"}), dir); err == nil {
 		t.Error("21-character IPMI password accepted")
+	}
+}
+
+func TestPrepareUpWorkspacePreservesSnapshotWhenStateIsCorrupt(t *testing.T) {
+	ws := &workspace.Workspace{Root: t.TempDir()}
+	lab := "lab1"
+	oldTopology := []byte("previous topology\n")
+	if err := ws.SaveTopology(lab, oldTopology); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(ws.LabDir(lab), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := prepareUpWorkspace(ws, lab, []byte("new topology\n")); err == nil {
+		t.Fatal("expected corrupt previous state to stop up")
+	}
+	got, err := ws.LoadTopology(lab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(oldTopology) {
+		t.Errorf("topology snapshot changed after state read failed: %q", got)
 	}
 }
