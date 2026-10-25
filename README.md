@@ -267,6 +267,9 @@ yourself. `bmbox doctor` lists labs that will not come back.
 
 `BMBOX_HOME` points the workspace somewhere else. Labs created by older
 versions in `~/.bmbox` are still found, and are moved by their next `up`.
+`up` stops before writing a new topology if the existing `state.json` is
+unreadable or was written by a newer bmbox; restore a valid state file or
+use a compatible bmbox version before retrying.
 
 ## Development
 
