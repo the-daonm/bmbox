@@ -103,8 +103,10 @@ sudo bmbox doctor    # KVM, libvirt, firmware, tools, labs: what is missing and 
 `setup` only installs what is missing and can be run again. It puts
 sushy-tools and virtualbmc, at the versions bmbox is tested with, in a
 virtualenv under `/var/lib/bmbox/tools/venv`, and remembers every tool
-path. Install bmbox in a system path such as `/usr/local/bin`, because the
-boot units run that binary.
+path. If the saved `tools.json` becomes unreadable or malformed, bmbox
+reports the error rather than discarding the remembered paths; repair it or
+move it aside before running `setup` again. Install bmbox in a system path
+such as `/usr/local/bin`, because the boot units run that binary.
 
 ## Quick start
 

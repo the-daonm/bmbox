@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -33,8 +34,42 @@ func TestToolsRoundTrip(t *testing.T) {
 	if err := ws.SaveTools(want); err != nil {
 		t.Fatal(err)
 	}
-	if got := ws.LoadTools(); got != want {
-		t.Errorf("LoadTools = %+v", got)
+	if got, err := ws.LoadTools(); err != nil || got != want {
+		t.Errorf("LoadTools = %+v, %v", got, err)
+	}
+}
+
+func TestLoadToolsReportsCorruptConfig(t *testing.T) {
+	for _, data := range []string{"{", "null"} {
+		t.Run(data, func(t *testing.T) {
+			ws := &Workspace{Root: t.TempDir(), uid: -1, gid: -1}
+			if err := ws.WriteFile(ws.toolsPath(), []byte(data)); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := ws.LoadTools(); err == nil || !strings.Contains(err.Error(), ws.toolsPath()) {
+				t.Fatalf("LoadTools error = %v, want path-specific parse error", err)
+			}
+		})
+	}
+}
+
+func TestSaveToolsDoesNotOverwriteCorruptConfig(t *testing.T) {
+	ws := &Workspace{Root: t.TempDir(), uid: -1, gid: -1}
+	corrupt := []byte("not json")
+	if err := ws.WriteFile(ws.toolsPath(), corrupt); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ws.SaveTools(Tools{VBMC: "/venv/bin/vbmc"}); err == nil {
+		t.Fatal("SaveTools accepted a corrupt existing config")
+	}
+	got, err := os.ReadFile(ws.toolsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(corrupt) {
+		t.Fatalf("SaveTools replaced corrupt config with %q", got)
 	}
 }
 
@@ -86,8 +121,8 @@ func TestLegacyLabIsMovedOnLock(t *testing.T) {
 	if got := ws.LabDir("lab1"); got != legacy+"/labs/lab1" {
 		t.Fatalf("before the move LabDir = %s", got)
 	}
-	if got := ws.LoadTools().VBMC; got != "/venv/bin/vbmc" {
-		t.Fatalf("legacy tools not read: %q", got)
+	if got, err := ws.LoadTools(); err != nil || got.VBMC != "/venv/bin/vbmc" {
+		t.Fatalf("legacy tools not read: %+v, %v", got, err)
 	}
 
 	unlock, err := ws.Lock("lab1")
