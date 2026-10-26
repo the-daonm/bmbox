@@ -1,7 +1,11 @@
 package workspace
 
 import (
+	"bytes"
+	"fmt"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -25,6 +29,47 @@ func TestLockIsExclusivePerLab(t *testing.T) {
 		t.Fatalf("lock after release: %v", err)
 	}
 	again()
+}
+
+func TestConcurrentWritesUseIndependentTemporaryFiles(t *testing.T) {
+	ws := &Workspace{Root: t.TempDir(), uid: -1, gid: -1}
+	path := ws.toolsPath()
+	const writers = 32
+	payloads := make([][]byte, writers)
+	for i := range payloads {
+		payloads[i] = []byte(fmt.Sprintf("%02d:%s", i, strings.Repeat(string(rune('a'+i)), 256*1024)))
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, writers)
+	var wg sync.WaitGroup
+	for i := range payloads {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs <- ws.WriteFile(path, payloads[i])
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("concurrent WriteFile: %v", err)
+		}
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range payloads {
+		if bytes.Equal(got, want) {
+			return
+		}
+	}
+	t.Fatal("final file is not one complete concurrent write")
 }
 
 func TestToolsRoundTrip(t *testing.T) {

@@ -248,16 +248,31 @@ func (w *Workspace) write(path string, data []byte, mode os.FileMode) error {
 	if err := w.mkdir(filepath.Dir(path)); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
+	tmp := f.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
+		}
+		_ = os.Remove(tmp)
+	}()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
 	if err := w.chown(tmp); err != nil {
 		return err
 	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	closed = true
 	return os.Rename(tmp, path)
 }
 

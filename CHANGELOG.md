@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- Concurrent workspace writes now use independent temporary files instead
+  of racing on a shared `.tmp` path.
 
 ## [0.1.0] - 2026-10-26
 
