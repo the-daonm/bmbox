@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- `bmbox up` no longer silently replaces unreadable BMC passwords or a
+  damaged/incomplete Redfish CA identity.
 
 ## [0.1.0] - 2026-10-26
 
