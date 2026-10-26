@@ -7,6 +7,10 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Changed
+- Expanded contributor onboarding and BMC documentation with fork/PR steps,
+  safer credential examples, and network exposure guidance.
+
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
