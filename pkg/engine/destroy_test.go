@@ -1,12 +1,43 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/the-daonm/bmbox/pkg/topology"
 	"github.com/the-daonm/bmbox/pkg/workspace"
 )
+
+func TestLoadPreviousStateRejectsCorruptState(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(ws.LabDir("lab1"), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPreviousState(ws, "lab1"); err == nil || !strings.Contains(err.Error(), "load previous state") {
+		t.Fatalf("corrupt state should fail before topology is replaced, got %v", err)
+	}
+}
+
+func TestPrevNetworkUsesLoadedState(t *testing.T) {
+	prev := &workspace.LabState{Networks: []workspace.NetworkState{{Name: "pxe", Bridge: "br-pxe", Created: true}}}
+	got := prevNetwork(prev, "pxe")
+	if got == nil || !got.Created || got.Bridge != "br-pxe" {
+		t.Fatalf("prev network = %+v", got)
+	}
+	if prevNetwork(prev, "missing") != nil {
+		t.Fatal("missing network should return nil")
+	}
+}
 
 func TestMergePreviousKeepsHistoryOnFailure(t *testing.T) {
 	prev := &workspace.LabState{
