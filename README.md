@@ -191,7 +191,9 @@ Passwords: without one in the topology, `up` generates a random password per
 node and keeps it. `passwordFile: /path` or `passwordEnv: VAR` keep it out of
 the topology. The value is stored too, so a later `up` without the variable
 (at boot, for instance) keeps working. `sudo bmbox credentials` shows them.
-BMCs listen on `127.0.0.1` unless `address` says otherwise.
+BMCs listen on `127.0.0.1` unless `address` says otherwise. Explicit ports can
+be reused when BMCs bind distinct addresses; duplicate or wildcard-conflicting
+bindings are rejected.
 
 ## DHCP and netboot
 
