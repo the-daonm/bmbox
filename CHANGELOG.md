@@ -16,6 +16,8 @@ versions may change behaviour.
   cannot be read, preventing an unsafe restore decision.
 - Destroy plans now preserve stale network bridges while applying the current
   topology's external/bridge settings, so renamed or converted networks are cleaned safely.
+- `bmbox status` now reports DHCP lease-file read errors instead of silently
+  showing nodes with no IP address.
 
 ## [0.1.0] - 2026-10-26
 
