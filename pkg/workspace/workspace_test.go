@@ -1,9 +1,46 @@
 package workspace
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
+
+func TestConcurrentWritesUseUniqueTempFiles(t *testing.T) {
+	ws := &Workspace{Root: t.TempDir(), uid: -1, gid: -1}
+	path := filepath.Join(ws.Root, "lab", "state.json")
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var writeErrs []error
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			payload := []byte(strings.Repeat("x", i+1))
+			if err := ws.WriteFile(path, payload); err != nil {
+				mu.Lock()
+				writeErrs = append(writeErrs, err)
+				mu.Unlock()
+			}
+		}(i)
+	}
+	wg.Wait()
+	if len(writeErrs) != 0 {
+		t.Fatalf("concurrent writes: %v", writeErrs)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("final state missing: %v", err)
+	}
+	matches, err := filepath.Glob(path + ".tmp-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("atomic temp files left behind: %v", matches)
+	}
+}
 
 func TestLockIsExclusivePerLab(t *testing.T) {
 	ws := &Workspace{Root: t.TempDir(), uid: -1, gid: -1}
