@@ -28,6 +28,46 @@ func TestLoadPreviousStateRejectsCorruptState(t *testing.T) {
 	}
 }
 
+func TestOtherLabNeedsSafelyRejectsCorruptState(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab2"}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(ws.LabDir("lab2"), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	needed, err := otherLabNeeds(ws, "lab1", "net/ipv4/ip_forward")
+	if err == nil || needed {
+		t.Fatalf("corrupt other lab state = needed %v, err %v", needed, err)
+	}
+}
+
+func TestOtherLabNeedsDetectsSharedSysctl(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab2", Sysctls: []workspace.SysctlState{{Key: "net/ipv4/ip_forward", Old: "0", New: "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	needed, err := otherLabNeeds(ws, "lab1", "net/ipv4/ip_forward")
+	if err != nil || !needed {
+		t.Fatalf("shared sysctl = needed %v, err %v", needed, err)
+	}
+}
+
 func TestPrevNetworkUsesLoadedState(t *testing.T) {
 	prev := &workspace.LabState{Networks: []workspace.NetworkState{{Name: "pxe", Bridge: "br-pxe", Created: true}}}
 	got := prevNetwork(prev, "pxe")

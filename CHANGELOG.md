@@ -12,6 +12,8 @@ versions may change behaviour.
   only known from the remembered tool paths.
 - `bmbox up` now reports corrupt or incompatible previous lab state instead
   of silently replacing it and losing recovery history.
+- `bmbox destroy` no longer restores shared sysctls when another lab's state
+  cannot be read, preventing an unsafe restore decision.
 
 ## [0.1.0] - 2026-10-26
 
