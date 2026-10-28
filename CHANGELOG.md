@@ -14,6 +14,8 @@ versions may change behaviour.
   of silently replacing it and losing recovery history.
 - `bmbox destroy` no longer restores shared sysctls when another lab's state
   cannot be read, preventing an unsafe restore decision.
+- Destroy plans now preserve stale network bridges while applying the current
+  topology's external/bridge settings, so renamed or converted networks are cleaned safely.
 
 ## [0.1.0] - 2026-10-26
 

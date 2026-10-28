@@ -82,8 +82,9 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 		}
 	}
 	addNet := func(n workspace.NetworkState) {
-		if !seenNet[n.Name] {
-			seenNet[n.Name] = true
+		key := n.Name + "\x00" + n.Bridge
+		if !seenNet[key] {
+			seenNet[key] = true
 			p.networks = append(p.networks, n)
 		}
 	}
@@ -103,7 +104,13 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 			addNode(n.Name)
 		}
 		for _, n := range t.Spec.Networks {
-			addNet(workspace.NetworkState{Name: n.Name, Bridge: n.Bridge, External: n.External})
+			current := workspace.NetworkState{Name: n.Name, Bridge: n.Bridge, External: n.External}
+			for i := range p.networks {
+				if p.networks[i].Name == n.Name && p.networks[i].Bridge == n.Bridge {
+					p.networks[i].External = n.External
+				}
+			}
+			addNet(current)
 		}
 		if p.pool.Name == "" {
 			p.pool = workspace.PoolState{Name: t.PoolName(), Path: t.Spec.Storage.Path}

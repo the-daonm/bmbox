@@ -134,6 +134,44 @@ spec:
 	}
 }
 
+func TestPlanDestroyKeepsStaleAndCurrentNetworkMetadata(t *testing.T) {
+	topo, err := topology.Parse([]byte(`
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata: {name: lab1}
+spec:
+  networks:
+    - {name: pxe, bridge: bmb-lab1-pxe-new}
+  nodes:
+    - {name: a, boot: [disk], nics: [{network: pxe}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &workspace.LabState{Networks: []workspace.NetworkState{{
+		Name: "pxe", Bridge: "bmb-lab1-pxe-old", Created: true, External: true,
+	}}}
+	host := discovered{bridges: map[string]string{"pxe": "bmb-lab1-pxe-host"}}
+
+	p := planDestroy("lab1", topo, st, host)
+	got := map[string]workspace.NetworkState{}
+	for _, n := range p.networks {
+		got[n.Bridge] = n
+	}
+	if len(got) != 3 {
+		t.Fatalf("planned networks = %+v", p.networks)
+	}
+	if !got["bmb-lab1-pxe-old"].External {
+		t.Fatal("stale network must remain external from prior state")
+	}
+	if got["bmb-lab1-pxe-new"].External {
+		t.Fatal("current topology external=false must override stale external=true")
+	}
+	if got["bmb-lab1-pxe-host"].External {
+		t.Fatal("discovered host network must not inherit stale external=true")
+	}
+}
+
 func TestOwnsVolume(t *testing.T) {
 	owned := ownsVolume([]string{"node1", "n-2"})
 	for v, want := range map[string]bool{
