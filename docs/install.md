@@ -28,6 +28,14 @@ go install github.com/the-daonm/bmbox@latest
 sudo install ~/go/bin/bmbox /usr/local/bin/bmbox
 ```
 
+## Verify the installation
+
+After installing bmbox, check that the binary is available in the system path:
+
+```bash
+bmbox --version
+```
+
 ## Prepare the host
 
 ```bash
