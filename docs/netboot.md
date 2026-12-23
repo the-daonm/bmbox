@@ -32,6 +32,9 @@ dnsmasq.
 
 ## Install with Ironic
 
+To add nodes to an Ironic that already has its own network and DHCP, see
+[Add nodes to an existing Ironic](ironic.md).
+
 A standalone Ironic can use the lab's DHCP instead of its own. Point the lab
 at the iPXE script Ironic serves, `[deploy]http_url` plus `/boot.ipxe`:
 

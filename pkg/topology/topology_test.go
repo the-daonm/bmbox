@@ -3,7 +3,7 @@ package topology
 import (
 	"errors"
 	"fmt"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -177,11 +177,14 @@ func TestParseGateway(t *testing.T) {
 }
 
 func TestExampleTopologyIsValid(t *testing.T) {
-	if _, err := os.Stat("../../examples/topology.yaml"); err != nil {
-		t.Skip("example not found")
+	files, err := filepath.Glob("../../examples/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no examples found: %v", err)
 	}
-	if _, err := Load("../../examples/topology.yaml"); err != nil {
-		t.Fatal(err)
+	for _, f := range files {
+		if _, err := Load(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
 }
 
