@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Installs an operating system with Ironic on a node of the container
-# runtime: BMBOX=bin/bmbox scripts/e2e-ironic.sh
+# runtime: BMBOX=bin/bmbox scripts/e2e-ironic.sh [ipxe|virtual-media]
+# Ironic's ramdisk boots over the network, or from a CD image it has the BMC
+# insert. The lab then has nothing to netboot from.
 # Uses its own lab, "e2ei". Needs sudo, KVM, curl, genisoimage, qemu-img,
-# python3, 4 GiB of free memory and Docker or Podman. Ironic is only a client
+# python3, 4 GiB of free memory and Docker or Podman; for virtual media also
+# grub-mkimage with the x86_64-efi modules, mtools and xorriso. Ironic is only a client
 # here, bmbox itself does not use it: it goes in a temporary virtualenv,
 # unless E2E_IRONIC_PYTHON is a Python that has it.
 # E2E_CACHE keeps the 300 MiB of downloads (default: a temporary directory),
@@ -17,7 +20,14 @@ IPA=https://tarballs.opendev.org/openstack/ironic-python-agent/dib/files/ipa-deb
 CIRROS=https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
 CIRROS_SHA256=7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b
 HERE=$(realpath "$(dirname "$0")")
-for tool in curl genisoimage qemu-img python3; do
+MODE=${1:-ipxe}
+TOOLS="curl genisoimage qemu-img python3"
+case $MODE in
+ipxe | download) ;;
+virtual-media) TOOLS="$TOOLS grub-mkimage mcopy xorriso" ;;
+*) echo "usage: $0 [ipxe|virtual-media|download]" >&2; exit 2 ;;
+esac
+for tool in $TOOLS; do
 	command -v $tool >/dev/null || { echo "missing required tool: $tool" >&2; exit 2; }
 done
 TMP=$(mktemp -d)
@@ -45,7 +55,7 @@ for f in ipa.kernel ipa.initramfs; do
 	echo "$(cut -d' ' -f1 "$CACHE/$f.sha256")  $CACHE/$f" | sha256sum -c -
 done
 echo "$CIRROS_SHA256  $CACHE/cirros.img" | sha256sum -c -
-[ "${1:-}" != download ] || exit 0
+[ "$MODE" != download ] || exit 0
 
 bm() { sudo env ${BMBOX_CONTAINER_ENGINE:+BMBOX_CONTAINER_ENGINE="$BMBOX_CONTAINER_ENGINE"} "$BMBOX" "$@"; }
 sudo -v || { echo "sudo is required" >&2; exit 2; }
@@ -62,7 +72,7 @@ cleanup() {
 	bm destroy --lab $LAB >/dev/null 2>&1 || true
 	kill $KEEPALIVE 2>/dev/null || true
 	rm -rf "$TMP"
-	[ $rc = 0 ] && echo "PASS  Ironic installed an operating system" || echo "FAIL  exit code $rc"
+	[ $rc = 0 ] && echo "PASS  Ironic installed an operating system ($MODE)" || echo "FAIL  exit code $rc"
 	exit $rc
 }
 trap cleanup EXIT
@@ -94,7 +104,28 @@ if [ -z "${E2E_IRONIC_PYTHON:-}" ]; then
 	"$TMP/venv/bin/pip" install -q -c "$TMP/constraints" ironic==$IRONIC
 fi
 
-# The node boots from its disk unless Ironic asks for the network.
+NETBOOT="netboot: {script: \"http://$GATEWAY:8089/boot.ipxe\"}"
+BOOT_ARGS=()
+if [ "$MODE" = virtual-media ]; then
+	NETBOOT=
+	# GRUB for the CD image Ironic makes: it reads its menu from the CD.
+	ESP=$TMP/work/files/esp.img
+	echo 'search --no-floppy --file --set=root /EFI/BOOT/grub.cfg
+configfile ($root)/EFI/BOOT/grub.cfg' >"$TMP/early.cfg"
+	grub-mkimage -O x86_64-efi -o "$TMP/bootx64.efi" -p /EFI/BOOT -c "$TMP/early.cfg" \
+		all_video configfile echo fat iso9660 linux normal part_gpt search search_fs_file test
+	mformat -C -i "$ESP" -f 2880 ::
+	mmd -i "$ESP" ::/EFI ::/EFI/BOOT
+	mcopy -i "$ESP" "$TMP/bootx64.efi" ::/EFI/BOOT/BOOTX64.EFI
+	BOOT_ARGS=(--esp "$ESP")
+	# Ironic runs mkisofs with an option that not every version of it has.
+	mkdir "$TMP/bin"
+	printf '#!/bin/sh\nexec xorriso -as mkisofs "$@"\n' >"$TMP/bin/mkisofs"
+	chmod +x "$TMP/bin/mkisofs"
+	export PATH="$TMP/bin:$PATH"
+fi
+
+# The node boots from its disk unless Ironic asks for something else.
 cat >"$TMP/lab.yaml" <<YAML
 apiVersion: bmbox.io/v1alpha1
 kind: Topology
@@ -102,7 +133,7 @@ metadata: {name: $LAB}
 spec:
   runtime: container
   networks: [{name: pxe, cidr: $GATEWAY/24, dhcp: {}}]
-  netboot: {script: "http://$GATEWAY:8089/boot.ipxe"}
+  $NETBOOT
   nodes:
     - {name: n1, cpus: 2, memory: 4GiB, boot: [disk], disks: [{size: 10GiB}], nics: [{network: pxe, mac: "52:54:00:92:00:01"}], bmc: {port: 8396}}
 YAML
@@ -116,4 +147,4 @@ sudo tail -n +1 -F /run/bmbox/$LAB/n1.serial.log >"$TMP/serial.log" 2>/dev/null 
 	--system "$(cred endpoint)" --ca "$(cred caCert)" --password "$(cred password)" \
 	--mac 52:54:00:92:00:01 --serial-log "$TMP/serial.log" \
 	--kernel "$TMP/work/files/ipa.kernel" --initrd "$TMP/work/files/ipa.initramfs" \
-	--image "$TMP/work/files/cirros.img"
+	--image "$TMP/work/files/cirros.img" ${BOOT_ARGS[@]+"${BOOT_ARGS[@]}"}

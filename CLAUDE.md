@@ -22,11 +22,13 @@ must keep working until it is removed.
 | dnsmasq and iPXE from the node image (`pkg/engine/dhcp.go`) | done |
 | Built-in IPMI over `lanplus`: power and boot device (`pkg/node/ipmi.go`) | done |
 | CI against real clients: `ipmitool` and Ironic's `sushy` | done |
-| CI against a whole stack: Ironic installing an OS (`scripts/e2e-ironic.sh`) | done |
+| CI against a whole stack: Ironic installing an OS over PXE and virtual media (`scripts/e2e-ironic.sh`) | done |
 | Podman in CI | done |
 | Signed node image published with releases (`release.yml`) | done, first published by the next tag |
 | Redfish virtual media (`pkg/node/media.go`) | done |
-| Ironic installing an OS over virtual media in CI | next |
+| CI: Metal3 installing a node | next |
+| Guide and example: bmbox nodes in an existing Ironic | then |
+| Made-up GPUs in the Redfish inventory, then PCI passthrough | then |
 | IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Installs an operating system on a node with a standalone Ironic.
 
-Ironic drives the node's Redfish BMC, the lab's DHCP and iPXE boot Ironic's
-deploy ramdisk, and that writes the image to the disk. Nothing else of
+Ironic drives the node's Redfish BMC. Its deploy ramdisk boots over the lab's
+DHCP and iPXE, or from a CD image that Ironic makes and has the BMC insert, and
+writes the image to the disk. Nothing else of
 OpenStack runs: Ironic is one process with SQLite and no authentication, on
 the lab's gateway address. Run it with a Python that has Ironic installed.
 """
@@ -31,6 +32,7 @@ p.add_argument("--serial-log", required=True)
 p.add_argument("--kernel", required=True, help="kernel of the deploy ramdisk")
 p.add_argument("--initrd", required=True)
 p.add_argument("--image", required=True, help="whole-disk image to install, which runs user data from a config drive")
+p.add_argument("--esp", help="boot the ramdisk from virtual media, with this EFI system partition image")
 p.add_argument("--timeout", type=int, default=420, help="for the installation, in seconds")
 a = p.parse_args()
 
@@ -40,6 +42,7 @@ for d in (web, work / "tftp", work / "images", work / "tmp", work / "locks"):
     d.mkdir(parents=True, exist_ok=True)
 api = f"http://{a.gateway}:6385"
 files = f"http://{a.gateway}:8089"
+boot = "redfish-virtual-media" if a.esp else "ipxe"
 bindir = pathlib.Path(sys.executable).parent
 conf = work / "ironic.conf"
 conf.write_text(f"""
@@ -53,7 +56,8 @@ enabled_hardware_types = redfish
 enabled_power_interfaces = redfish
 enabled_management_interfaces = redfish
 enabled_inspect_interfaces = redfish
-enabled_boot_interfaces = ipxe
+enabled_boot_interfaces = {boot}
+grub_config_path = EFI/BOOT/grub.cfg
 enabled_deploy_interfaces = direct
 enabled_network_interfaces = noop
 enabled_bios_interfaces = no-bios
@@ -72,6 +76,7 @@ port = 6385
 api_workers = 1
 [conductor]
 automated_clean = false
+{f"bootloader = file://{os.path.realpath(a.esp)}" if a.esp else ""}
 file_url_allowed_paths = {work}
 [database]
 connection = sqlite:///{work}/ironic.sqlite
@@ -162,11 +167,11 @@ try:
         time.sleep(1)
     else:
         sys.exit("ironic did not start")
-    say("ironic is up")
+    say(f"ironic is up, boot interface {boot}")
 
     base, path = a.system.split("/redfish/", 1)
     node = call("POST", "/v1/nodes", {
-        "name": "n1", "driver": "redfish",
+        "name": "n1", "driver": "redfish", "boot_interface": boot,
         "driver_info": {
             "redfish_address": base, "redfish_system_id": "/redfish/" + path,
             "redfish_username": "admin", "redfish_password": a.password, "redfish_verify_ca": a.ca,
