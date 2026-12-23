@@ -1,6 +1,6 @@
-# End-to-end test against real libvirt on a GitHub-hosted runner, which
-# has KVM. The host is prepared with `bmbox setup` itself, and Docker on
-# the runner sets the FORWARD policy to DROP, as on many real hosts.
+# End-to-end tests of both runtimes on GitHub-hosted runners, which have
+# KVM. For libvirt, the host is prepared with `bmbox setup` itself. Docker
+# on the runner sets the FORWARD policy to DROP, as on many real hosts.
 name: e2e
 
 on:
@@ -43,3 +43,16 @@ jobs:
         run: |
           sudo journalctl -u 'bmbox-*' --no-pager -n 300 || true
           sudo tail -n 50 /var/log/libvirt/qemu/*.log || true
+
+  # Without `bmbox setup`: this runtime must work with only KVM and Docker.
+  e2e-container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: End-to-end test (container runtime)
+        run: BMBOX=bin/bmbox scripts/e2e-container.sh
