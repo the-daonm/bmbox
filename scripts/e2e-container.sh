@@ -11,6 +11,7 @@ BMBOX=$(realpath "${BMBOX:-bin/bmbox}")
 LAB=e2ec
 N=bmbox-$LAB-n1
 IP=172.30.91.10
+EXT=e2ec-ext # a bridge that is not bmbox's
 DHCP=bmbox-${LAB}_dnsmasq
 DHCP_DIR=/var/lib/bmbox/$LAB
 KERNEL=${E2E_KERNEL:-/boot/vmlinuz}
@@ -26,7 +27,7 @@ bm() { sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" "$BMBOX" "$@"; }
 sudo -v || { echo "sudo is required" >&2; exit 2; }
 while sleep 60; do sudo -n -v 2>/dev/null || exit; done &
 KEEPALIVE=$!
-trap 'bm destroy --lab $LAB >/dev/null 2>&1; kill $KEEPALIVE ${WEB:-} 2>/dev/null; rm -rf "$TMP"' EXIT
+trap 'bm destroy --lab $LAB >/dev/null 2>&1; sudo ip link del $EXT 2>/dev/null; kill $KEEPALIVE ${WEB:-} 2>/dev/null; rm -rf "$TMP"' EXIT
 topo() { cat <<YAML
 apiVersion: bmbox.io/v1alpha1
 kind: Topology
@@ -158,5 +159,26 @@ fi
 check "destroy" bm destroy --lab $LAB
 check "no container, disk or bridge left" bash -c "! sudo $ENGINE inspect $N && ! sudo $ENGINE inspect bmbox-$LAB-n2 && ! sudo test -e /var/lib/bmbox/disks/$LAB && ! ip link show bmb-$LAB-pxe"
 check "dnsmasq stopped and its data removed" bash -c "! sudo $ENGINE inspect $DHCP && ! sudo test -e $DHCP_DIR"
+
+cat >"$TMP/external.yaml" <<YAML
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata: {name: $LAB}
+spec:
+  runtime: container
+  networks: [{name: prov, external: true, bridge: $EXT}]
+  nodes:
+    - {name: n1, memory: 1GiB, boot: [network], nics: [{network: prov, mac: "52:54:00:91:00:01"}], bmc: {port: 8395}}
+YAML
+check "make a bridge outside bmbox" bash -c "sudo ip link add $EXT type bridge && sudo ip link set $EXT up"
+check "up on an existing bridge" bm up -f "$TMP/external.yaml"
+bm credentials --lab $LAB -o json >"$TMP/creds"
+URL=$(cred endpoint); PW=$(cred password)
+check "power on" reset On
+on_bridge() { bridge fdb show br $EXT | grep -i '^52:54:00:91:00:01' | grep -qv permanent; }
+check "the node's traffic reaches the bridge" wait_for 60 on_bridge
+check "destroy" bm destroy --lab $LAB
+check "the bridge is still there" ip link show $EXT
+check "nothing is attached to it" bash -c "[ -z \"\$(ip -o link show master $EXT)\" ]"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
