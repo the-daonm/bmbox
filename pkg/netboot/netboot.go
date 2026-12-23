@@ -298,19 +298,29 @@ func syncTFTP(root string, files map[string]tftpFile) error {
 }
 
 func writeAtomic(path string, data []byte, mtime time.Time) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o644); err != nil {
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
 		return err
 	}
 	if !mtime.IsZero() {
-		if err := os.Chtimes(tmp, mtime, mtime); err != nil {
+		if err := os.Chtimes(tmpPath, mtime, mtime); err != nil {
 			return err
 		}
 	}
-	return os.Rename(tmp, path)
+	return os.Rename(tmpPath, path)
 }
 
 // Manager runs the lab's dnsmasq through systemd.
