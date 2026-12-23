@@ -6,7 +6,7 @@ make test     # unit tests
 make lint     # gofmt, go vet, staticcheck
 make e2e      # end-to-end test on a libvirt host with sudo
 make e2e-container  # the same for runtime: container, with Docker or Podman
-make e2e-ironic     # Ironic installs an operating system on a container node
+make e2e-ironic     # Ironic installs an operating system on a container node, BOOT=virtual-media: from a CD
 make dist     # tarball, .deb and .rpm in dist/
 make docs     # serve this site locally on http://127.0.0.1:8000
 ```

@@ -76,9 +76,14 @@ jobs:
           ${{ matrix.engine }} --version
           BMBOX=bin/bmbox E2E_NODE_IMAGE="$NODE_IMAGE" BMBOX_CONTAINER_ENGINE=${{ matrix.engine }} scripts/e2e-container.sh
 
-  # Installs an operating system through the container runtime's BMC, DHCP
-  # and netboot, with a standalone Ironic as the client.
+  # Installs an operating system through the container runtime's BMC, with a
+  # standalone Ironic as the client: over DHCP and netboot, and from virtual
+  # media.
   e2e-ironic:
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [ipxe, virtual-media]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -87,8 +92,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make build
-      - name: qemu-img and genisoimage, for Ironic
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage
+      - name: Tools for Ironic
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage grub-common grub-efi-amd64-bin mtools xorriso
       - name: Ironic's deploy ramdisk and the image to install
         id: cache
         uses: actions/cache/restore@v6
@@ -103,4 +108,4 @@ jobs:
           path: ~/.cache/bmbox-e2e
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Install an operating system with Ironic
-        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-ironic.sh
+        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-ironic.sh ${{ matrix.boot }}

@@ -33,9 +33,10 @@ e2e: build
 e2e-container: build
 	BMBOX=bin/bmbox scripts/e2e-container.sh
 
-# The same, and downloads 300 MiB (E2E_CACHE=dir keeps them).
+# The same, and downloads 300 MiB (E2E_CACHE=dir keeps them). BOOT is ipxe or
+# virtual-media.
 e2e-ironic: build
-	BMBOX=bin/bmbox scripts/e2e-ironic.sh
+	BMBOX=bin/bmbox scripts/e2e-ironic.sh $(BOOT)
 
 # Release artifacts in dist/: a tarball, a .deb and an .rpm.
 dist: build
