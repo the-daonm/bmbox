@@ -48,12 +48,23 @@ type nodeRuntime interface {
 
 // connectRuntime connects to what runs the nodes. sd may be nil when the
 // caller does not start BMCs.
-func connectRuntime(sd *systemd.Manager, opt Options) (nodeRuntime, error) {
+func connectRuntime(ctx context.Context, name string, sd *systemd.Manager, opt Options) (nodeRuntime, error) {
+	if name == topology.RuntimeContainer {
+		return connectContainers(ctx)
+	}
 	hv, err := hypervisor.Connect(opt.LibvirtURI)
 	if err != nil {
 		return nil, err
 	}
 	return &libvirtRuntime{hv: hv, sd: sd, opt: opt}, nil
+}
+
+// runtimeOf is the runtime a lab was brought up with.
+func runtimeOf(st *workspace.LabState) string {
+	if st != nil && st.Runtime != "" {
+		return st.Runtime
+	}
+	return topology.RuntimeLibvirt // from before there was a choice
 }
 
 // domainName is the name of a node of any lab, without its topology.

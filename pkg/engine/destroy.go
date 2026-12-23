@@ -118,7 +118,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 		addNet(workspace.NetworkState{Name: n, Bridge: br})
 	}
 	if p.pool.Name == "" {
-		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStorageRoot + "/" + lab}
+		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStoragePath(runtimeOf(st), lab)}
 	}
 	return p
 }
@@ -128,7 +128,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 func ownsVolume(nodes []string) func(string) bool {
 	return func(v string) bool {
 		for _, n := range nodes {
-			if v == NVRAMVolumeName(n) {
+			if v == NVRAMVolumeName(n) || v == StateVolumeName(n) {
 				return true
 			}
 			rest, ok := strings.CutPrefix(v, n+"-disk")
@@ -141,6 +141,23 @@ func ownsVolume(nodes []string) func(string) bool {
 		}
 		return false
 	}
+}
+
+// destroyRuntime picks where to look for the lab's nodes: what up recorded,
+// else the topology, else wherever the lab has containers.
+func destroyRuntime(ctx context.Context, lab string, t *topology.Topology, st *workspace.LabState) string {
+	switch {
+	case st != nil:
+		return runtimeOf(st)
+	case t != nil:
+		return t.Spec.Runtime
+	}
+	if rt, err := connectContainers(ctx); err == nil {
+		if nodes, _ := rt.LabNodes(lab); len(nodes) > 0 {
+			return topology.RuntimeContainer
+		}
+	}
+	return topology.RuntimeLibvirt
 }
 
 // Destroy removes everything `up` created for a lab, in reverse order:
@@ -175,7 +192,7 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	} else {
 		defer sd.Close()
 	}
-	rt, err := connectRuntime(sd, opt)
+	rt, err := connectRuntime(ctx, destroyRuntime(ctx, lab, t, st), sd, opt)
 	if err != nil {
 		fail(err)
 		rt = nil
@@ -239,7 +256,7 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 				continue
 			}
 			if deleted {
-				log("    %-10s undefined %s", n, names.DomainName(n))
+				log("    %-10s removed %s", n, names.DomainName(n))
 			}
 		}
 		deleted, err := rt.DeleteStorage(p.pool, ownsVolume(p.nodes))

@@ -97,6 +97,16 @@ func certIPs(addr string) ([]net.IP, []string) {
 	return ips, names
 }
 
+// CertPaths are where a BMC's certificate and key are kept in its directory.
+func CertPaths(dir string) (cert, key string) { return certPath(dir), keyPath(dir) }
+
+// EnsureCert makes sure a BMC's directory holds a valid certificate for the
+// address it listens on.
+func EnsureCert(dir, addr string, ca *CA, w FileWriter) error {
+	_, err := ensureCert(dir, addr, ca, w)
+	return err
+}
+
 // ensureCert makes sure dir holds a certificate for addr signed by ca and
 // not close to expiry. It reports whether a new one was written.
 func ensureCert(dir, addr string, ca *CA, w FileWriter) (bool, error) {

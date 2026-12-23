@@ -42,6 +42,7 @@ func findOrphans(t *topology.Topology, d discovered, poolVolumes []string) orpha
 			expected[DiskVolumeName(n.Name, i)] = true
 		}
 		expected[NVRAMVolumeName(n.Name)] = true
+		expected[StateVolumeName(n.Name)] = true
 		nodes = append(nodes, n.Name)
 	}
 	for _, n := range d.nodes {
@@ -152,7 +153,7 @@ func reconcile(ctx context.Context, t *topology.Topology, rt nodeRuntime, sd *sy
 			errs = append(errs, err)
 			continue
 		}
-		log("    node    %s undefined", n)
+		log("    node    %s removed", n)
 	}
 	if err := rt.DeleteVolumes(pool, o.volumes); err != nil {
 		errs = append(errs, err)

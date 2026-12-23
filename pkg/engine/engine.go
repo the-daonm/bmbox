@@ -59,6 +59,9 @@ func NetbootDir(lab string) string { return filepath.Join(DataRoot, lab) }
 func DiskVolumeName(node string, i int) string { return fmt.Sprintf("%s-disk%d.qcow2", node, i) }
 func NVRAMVolumeName(node string) string       { return node + "-VARS.fd" }
 
+// StateVolumeName holds a container node's BMC settings (boot override).
+func StateVolumeName(node string) string { return node + "-bmc.json" }
+
 // NodeSpec maps a topology node onto hypervisor inputs.
 func NodeSpec(t *topology.Topology, n *topology.Node, fw hypervisor.Firmware, disks []string, nvram string) hypervisor.NodeSpec {
 	spec := hypervisor.NodeSpec{
@@ -136,12 +139,17 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return nil, err
 	}
 	defer unlock()
+	prev, _ := ws.LoadState(lab)
+	if prev != nil && len(prev.Nodes) > 0 && runtimeOf(prev) != t.Spec.Runtime {
+		return nil, fmt.Errorf("lab %s runs on %s, not %s: destroy it first to change spec.runtime", lab, runtimeOf(prev), t.Spec.Runtime)
+	}
 	if err := ws.SaveTopology(lab, raw); err != nil {
 		return nil, fmt.Errorf("save topology: %w", err)
 	}
-
-	st = &workspace.LabState{Lab: lab, Libvirt: opt.LibvirtURI}
-	prev, _ := ws.LoadState(lab)
+	st = &workspace.LabState{Lab: lab, Runtime: t.Spec.Runtime}
+	if t.Spec.Runtime == topology.RuntimeLibvirt {
+		st.Libvirt = opt.LibvirtURI
+	}
 	if prev != nil {
 		// Keep the original values of sysctls we changed on a previous run.
 		st.Sysctls = prev.Sysctls
@@ -192,7 +200,7 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return st, err
 	}
 	defer sd.Close()
-	rt, err := connectRuntime(sd, opt)
+	rt, err := connectRuntime(ctx, t.Spec.Runtime, sd, opt)
 	if err != nil {
 		return st, err
 	}

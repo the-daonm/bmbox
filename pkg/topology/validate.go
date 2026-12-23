@@ -57,7 +57,7 @@ func (v *validator) name(path, s string, maxLen int) {
 
 // reservedLabNames are entries of bmbox's data directory (/var/lib/bmbox)
 // that are not labs: per-lab netboot data lives in /var/lib/bmbox/<lab>.
-var reservedLabNames = map[string]bool{"labs": true, "tools": true, "ca": true}
+var reservedLabNames = map[string]bool{"labs": true, "tools": true, "ca": true, "disks": true}
 
 func (v *validator) labName(path, s string) {
 	v.name(path, s, maxLabNameLen)
@@ -104,6 +104,7 @@ func (t *Topology) Validate() error {
 	}
 	v.labName("metadata.name", t.Metadata.Name)
 
+	t.validateRuntime(v)
 	if !filepath.IsAbs(t.Spec.Storage.Path) {
 		v.addf("spec.storage.path", "must be an absolute path, got %q", t.Spec.Storage.Path)
 	}
@@ -123,6 +124,33 @@ func (t *Topology) Validate() error {
 		return &ValidationError{Problems: v.problems}
 	}
 	return nil
+}
+
+func (t *Topology) validateRuntime(v *validator) {
+	s := &t.Spec
+	switch s.Runtime {
+	case RuntimeLibvirt:
+		if s.Image != "" {
+			v.addf("spec.image", "needs runtime: %s", RuntimeContainer)
+		}
+	case RuntimeContainer:
+		if s.UEFI != (UEFI{}) {
+			v.addf("spec.uefi", "cannot be set with runtime %s: the firmware comes with the image", RuntimeContainer)
+		}
+		if strings.ContainsAny(s.Storage.Path, ",\"") {
+			v.addf("spec.storage.path", "must not contain ',' or '\"' with runtime %s", RuntimeContainer)
+		}
+		if strings.HasPrefix(s.Image, "-") || strings.ContainsAny(s.Image, " \t\n") {
+			v.addf("spec.image", "%q is not an image name", s.Image)
+		}
+		for i, n := range s.Nodes {
+			if n.BMC != nil && n.BMC.Type == BMCIPMI {
+				v.addf(fmt.Sprintf("spec.nodes[%d].bmc.type", i), "ipmi is not available with runtime %s yet, use %s", RuntimeContainer, BMCRedfish)
+			}
+		}
+	default:
+		v.addf("spec.runtime", "unknown runtime %q (want %q or %q)", s.Runtime, RuntimeLibvirt, RuntimeContainer)
+	}
 }
 
 func (t *Topology) validateNetworks(v *validator) {
