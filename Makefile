@@ -12,7 +12,7 @@ GO      ?= go
 NFPM    := $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 STATICCHECK := $(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2
 
-.PHONY: build test lint e2e e2e-container e2e-ironic dist packages docs clean
+.PHONY: build test lint e2e e2e-container e2e-ironic e2e-metal3 dist packages docs clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/bmbox .
@@ -37,6 +37,10 @@ e2e-container: build
 # virtual-media.
 e2e-ironic: build
 	BMBOX=bin/bmbox scripts/e2e-ironic.sh $(BOOT)
+
+# With Docker, kind, kubectl and 8 GiB of free memory; downloads 2 GiB.
+e2e-metal3: build
+	BMBOX=bin/bmbox scripts/e2e-metal3.sh
 
 # Release artifacts in dist/: a tarball, a .deb and an .rpm.
 dist: build
