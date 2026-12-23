@@ -245,20 +245,31 @@ func (w *Workspace) WriteSecret(path string, data []byte) error {
 }
 
 func (w *Workspace) write(path string, data []byte, mode os.FileMode) error {
-	if err := w.mkdir(filepath.Dir(path)); err != nil {
+	dir := filepath.Dir(path)
+	if err := w.mkdir(dir); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
 		return err
 	}
-	if err := w.chown(tmp); err != nil {
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := w.chown(tmpPath); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
 }
 
 // StateVersion is the format of state.json written by this bmbox. Files

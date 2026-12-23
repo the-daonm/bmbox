@@ -94,11 +94,24 @@ func (m *Manager) InstallUnit(ctx context.Context, name, content string) (bool, 
 	changed := false
 	if old, err := os.ReadFile(path); err != nil || string(old) != content {
 		logging.Debugf("systemd: write %s", path)
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, []byte(content), 0o644); err != nil {
+		tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-")
+		if err != nil {
 			return false, err
 		}
-		if err := os.Rename(tmp, path); err != nil {
+		tmpPath := tmp.Name()
+		defer os.Remove(tmpPath)
+		if err := tmp.Chmod(0o644); err != nil {
+			tmp.Close()
+			return false, err
+		}
+		if _, err := tmp.Write([]byte(content)); err != nil {
+			tmp.Close()
+			return false, err
+		}
+		if err := tmp.Close(); err != nil {
+			return false, err
+		}
+		if err := os.Rename(tmpPath, path); err != nil {
 			return false, err
 		}
 		if err := m.conn.ReloadContext(ctx); err != nil {

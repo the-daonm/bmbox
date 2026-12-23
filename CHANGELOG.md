@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- Workspace, netboot and systemd atomic writes now use unique temporary files,
+  preventing concurrent writes from corrupting or racing to rename shared temp files.
 
 ## [0.1.0] - 2026-10-26
 
