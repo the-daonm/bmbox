@@ -101,6 +101,9 @@ func BMCSpec(t *topology.Topology, n *topology.Node, uuid, loader, libvirtURI st
 func NetbootSpec(t *topology.Topology) netboot.Spec {
 	lab := t.Metadata.Name
 	s := netboot.Spec{Lab: lab, Unit: t.DHCPUnit(), Dir: NetbootDir(lab)}
+	if t.Spec.Runtime == topology.RuntimeContainer {
+		s.Unit = DHCPContainer(lab)
+	}
 	for _, n := range t.DHCPNetworks() {
 		gw, _ := topology.ParseGateway(n.CIDR)
 		first, last, _ := topology.ParseRange(n.DHCP.Range)
@@ -211,7 +214,7 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 	if err := rt.Preflight(ctx, t, specs); err != nil {
 		return st, err
 	}
-	dhcp, err := preflightNetboot(t, sd, opt)
+	dhcp, err := preflightNetboot(ctx, t, dhcpHostOf(rt, sd), opt)
 	if err != nil {
 		return st, err
 	}
@@ -334,14 +337,17 @@ func allowBridgedTraffic(t *topology.Topology, log func(string, ...any)) error {
 	return nil
 }
 
-// preflightNetboot locates dnsmasq (and iPXE when nodes netboot) and checks
-// the boot files exist. It returns nil when the lab has no DHCP network.
-func preflightNetboot(t *topology.Topology, sd *systemd.Manager, opt Options) (*netboot.Manager, error) {
+// preflightNetboot checks what the lab's dnsmasq needs and that the boot
+// files exist. It returns nil when the lab has no DHCP network.
+func preflightNetboot(ctx context.Context, t *topology.Topology, host dhcpHost, opt Options) (*netboot.Manager, error) {
 	if len(t.DHCPNetworks()) == 0 {
 		return nil, nil
 	}
 	nb := t.Spec.Netboot
-	tools, err := netboot.FindTools(opt.Dnsmasq, opt.IPXE, nb != nil)
+	if _, err := host.Find(ctx, t.Metadata.Name); err != nil {
+		return nil, err
+	}
+	m, err := host.Server(t, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +363,7 @@ func preflightNetboot(t *topology.Topology, sd *systemd.Manager, opt Options) (*
 			}
 		}
 	}
-	return netboot.NewManager(sd, tools), nil
+	return m, nil
 }
 
 func ensureNetboot(ctx context.Context, t *topology.Topology, st *workspace.LabState, m *netboot.Manager, log func(string, ...any)) error {

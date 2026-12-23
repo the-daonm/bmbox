@@ -61,3 +61,37 @@ func TestContainerIsNotPrivileged(t *testing.T) {
 		t.Errorf("args = %s", args)
 	}
 }
+
+func TestDnsmasqContainer(t *testing.T) {
+	topo, err := topology.Parse([]byte(`
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata: {name: lab1}
+spec:
+  runtime: container
+  networks: [{name: pxe, cidr: 10.20.0.0/24, dhcp: {}}]
+  nodes: [{name: dnsmasq, nics: [{network: pxe}]}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NetbootSpec(topo)
+	if s.Unit != "bmbox-lab1_dnsmasq" || s.Unit == topo.DomainName("dnsmasq") {
+		t.Errorf("name = %s", s.Unit)
+	}
+	c := dnsmasqSpec(s, "img")
+	args := strings.Join(container.RunArgs(c), " ")
+	for _, want := range []string{"source=/var/lib/bmbox/lab1,target=/var/lib/bmbox/lab1", "--cap-add NET_BIND_SERVICE",
+		"io.bmbox.role=dnsmasq", " img dnsmasq --keep-in-foreground --conf-file=/var/lib/bmbox/lab1/dnsmasq.conf"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("args lack %q: %s", want, args)
+		}
+	}
+	// Without a node label, it is not listed as a node of the lab.
+	if strings.Contains(args, container.LabelNode) || strings.Contains(args, "--device") {
+		t.Errorf("args = %s", args)
+	}
+	if c.Labels[container.LabelConfig] == dnsmasqSpec(s, "other").Labels[container.LabelConfig] {
+		t.Error("another image must replace the container")
+	}
+}

@@ -10,7 +10,9 @@ versions may change behaviour.
 ### Added
 - `spec.runtime: container` (experimental): each node is a Docker or Podman
   container with its own QEMU and a Redfish BMC built into bmbox, without
-  libvirt or sushy-tools. IPMI BMCs still need the default, `libvirt`.
+  libvirt or sushy-tools. The lab's dnsmasq runs in a container too, with
+  iPXE from the node image, so the host needs only KVM, systemd and a
+  container engine. IPMI BMCs still need the default, `libvirt`.
 
 ### Changed
 - Expanded contributor onboarding and BMC documentation with fork/PR steps,

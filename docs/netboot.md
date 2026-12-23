@@ -2,7 +2,9 @@
 
 A network with `dhcp: {}` (it needs a `cidr`) gets DHCP from bmbox: one
 dnsmasq per lab, as `bmbox-<lab>-dnsmasq.service`, answering on the lab's
-bridges only. With `spec.netboot`, nodes that PXE boot get iPXE and then a
+bridges only. With `runtime: container` it is the container
+`bmbox-<lab>_dnsmasq` instead, and neither dnsmasq nor iPXE is needed on the
+host. With `spec.netboot`, nodes that PXE boot get iPXE and then a
 generated `boot.ipxe` that boots the kernel and initrd:
 
 ```yaml

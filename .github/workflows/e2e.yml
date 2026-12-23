@@ -44,8 +44,7 @@ jobs:
           sudo journalctl -u 'bmbox-*' --no-pager -n 300 || true
           sudo tail -n 50 /var/log/libvirt/qemu/*.log || true
 
-  # Without `bmbox setup`: this runtime must work with only KVM and Docker,
-  # plus dnsmasq and iPXE for labs with DHCP and netboot.
+  # Without `bmbox setup`: this runtime must work with only KVM and Docker.
   e2e-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -55,7 +54,5 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make build
-      - name: dnsmasq and iPXE
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dnsmasq-base ipxe
       - name: End-to-end test (container runtime)
         run: BMBOX=bin/bmbox scripts/e2e-container.sh

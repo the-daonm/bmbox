@@ -296,7 +296,7 @@ type LabState struct {
 
 // DHCPState is the lab's dnsmasq (DHCP and netboot).
 type DHCPState struct {
-	Unit      string `json:"unit"`
+	Unit      string `json:"unit"` // systemd unit, or container
 	Dir       string `json:"dir"`
 	LeaseFile string `json:"leaseFile"`
 }
