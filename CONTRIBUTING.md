@@ -33,10 +33,11 @@ Contribute from a fork and a short-lived branch:
 git clone https://github.com/<you>/bmbox.git
 cd bmbox
 git remote add upstream https://github.com/the-daonm/bmbox.git
-git switch -c docs/short-description
+git fetch upstream
+git switch -c docs/short-description upstream/develop
 ```
 
-Push the branch to your fork and open a pull request against `main` in
+Push the branch to your fork and open a pull request against `develop` in
 `the-daonm/bmbox`. Keep each pull request focused; split unrelated work.
 
 - One purpose per commit: a fix, a feature, a refactor, docs. Split
