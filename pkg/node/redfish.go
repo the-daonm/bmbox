@@ -1,0 +1,357 @@
+package node
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+)
+
+// Redfish is the node's BMC: the part of the Redfish API that provisioning
+// tools use to control power and the boot device.
+type Redfish struct {
+	m        *Machine
+	username string
+	password func() (string, error)
+}
+
+func NewRedfish(m *Machine, b BMCConfig) *Redfish {
+	return &Redfish{m: m, username: b.Username, password: func() (string, error) {
+		data, err := os.ReadFile(b.PasswordFile)
+		if pw := strings.TrimRight(string(data), "\r\n"); err != nil || pw != "" {
+			return pw, err
+		}
+		return "", errors.New("the BMC password file is empty")
+	}}
+}
+
+type object = map[string]any
+
+func link(path string) object { return object{"@odata.id": path} }
+
+func collection(path, typ, name string, members ...string) object {
+	links := []object{}
+	for _, m := range members {
+		links = append(links, link(m))
+	}
+	return object{"@odata.id": path, "@odata.type": "#" + typ + "." + typ, "Name": name,
+		"Members": links, "Members@odata.count": len(links)}
+}
+
+const (
+	root      = "/redfish/v1"
+	systems   = root + "/Systems"
+	managers  = root + "/Managers"
+	chassis   = root + "/Chassis"
+	manager   = managers + "/BMC"
+	enclosure = chassis + "/Chassis"
+)
+
+func (r *Redfish) system() string { return systems + "/" + r.m.cfg.UUID }
+
+// ServeHTTP handles the version document and service root without
+// authentication, as the Redfish specification asks, and the rest with it.
+func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	path := strings.TrimRight(req.URL.Path, "/")
+	w.Header().Set("OData-Version", "4.0")
+	switch path {
+	case "/redfish":
+		r.get(w, req, object{"v1": root + "/"})
+		return
+	case root:
+		r.get(w, req, r.root())
+		return
+	}
+	if !r.authorized(req) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="bmbox"`)
+		fail(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	sys := r.system()
+	switch path {
+	case systems:
+		r.get(w, req, collection(systems, "ComputerSystemCollection", "Computer System Collection", sys))
+	case sys:
+		switch req.Method {
+		case http.MethodPatch:
+			r.patchSystem(w, req)
+		default:
+			r.get(w, req, r.systemDoc())
+		}
+	case sys + "/Actions/ComputerSystem.Reset":
+		r.reset(w, req)
+	case sys + "/EthernetInterfaces":
+		var nics []string
+		for _, n := range r.m.cfg.NICs {
+			nics = append(nics, path+"/"+n.MAC)
+		}
+		r.get(w, req, collection(path, "EthernetInterfaceCollection", "Ethernet Interface Collection", nics...))
+	case managers:
+		r.get(w, req, collection(managers, "ManagerCollection", "Manager Collection", manager))
+	case manager:
+		r.get(w, req, r.managerDoc())
+	case chassis:
+		r.get(w, req, collection(chassis, "ChassisCollection", "Chassis Collection", enclosure))
+	case enclosure:
+		r.get(w, req, r.chassisDoc())
+	default:
+		if mac, ok := strings.CutPrefix(path, sys+"/EthernetInterfaces/"); ok {
+			for _, n := range r.m.cfg.NICs {
+				if strings.EqualFold(n.MAC, mac) {
+					r.get(w, req, nicDoc(path, n))
+					return
+				}
+			}
+		}
+		fail(w, http.StatusNotFound, "no such resource: "+path)
+	}
+}
+
+func (r *Redfish) authorized(req *http.Request) bool {
+	user, pw, ok := req.BasicAuth()
+	if !ok {
+		return false
+	}
+	want, err := r.password()
+	if err != nil {
+		log.Printf("BMC password: %v", err)
+		return false
+	}
+	return equal(user, r.username) && equal(pw, want)
+}
+
+// equal compares secrets without revealing their length or content by time.
+func equal(a, b string) bool {
+	x, y := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
+	return subtle.ConstantTimeCompare(x[:], y[:]) == 1
+}
+
+func (r *Redfish) get(w http.ResponseWriter, req *http.Request, doc object) {
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		fail(w, http.StatusMethodNotAllowed, req.Method+" is not supported on this resource")
+		return
+	}
+	reply(w, http.StatusOK, doc)
+}
+
+func reply(w http.ResponseWriter, code int, doc object) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(doc)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	reply(w, code, object{"error": object{"code": "Base.1.0.GeneralError", "message": msg,
+		"@Message.ExtendedInfo": []object{{"MessageId": "Base.1.0.GeneralError", "Message": msg}}}})
+}
+
+func (r *Redfish) root() object {
+	return object{
+		"@odata.id": root + "/", "@odata.type": "#ServiceRoot.v1_5_0.ServiceRoot",
+		"Id": "RootService", "Name": "bmbox Redfish Service", "RedfishVersion": "1.6.0",
+		"UUID":    r.m.cfg.UUID,
+		"Systems": link(systems), "Managers": link(managers), "Chassis": link(chassis),
+		"Links": object{},
+	}
+}
+
+func (r *Redfish) powerState() string {
+	if r.m.Power() == PowerOn {
+		return "On"
+	}
+	return "Off"
+}
+
+// Redfish names of the boot devices.
+var bootTargets = map[string]string{"Pxe": BootNetwork, "Hdd": BootDisk}
+
+var resetTypes = []string{"On", "ForceOn", "ForceOff", "GracefulShutdown", "GracefulRestart",
+	"ForceRestart", "PowerCycle", "PushPowerButton", "Nmi"}
+
+func (r *Redfish) systemDoc() object {
+	c, o := r.m.cfg, r.m.Override()
+	target := "None"
+	for name, dev := range bootTargets {
+		if o.Mode != OverrideDisabled && dev == o.Device {
+			target = name
+		}
+	}
+	sys := r.system()
+	return object{
+		"@odata.id": sys, "@odata.type": "#ComputerSystem.v1_10_0.ComputerSystem",
+		"Id": c.UUID, "Name": c.Node, "UUID": c.UUID, "HostName": c.Node,
+		"SystemType": "Virtual", "Manufacturer": "bmbox", "Model": "bmbox node",
+		"SerialNumber": c.UUID,
+		"Status":       object{"State": "Enabled", "Health": "OK", "HealthRollup": "OK"},
+		"PowerState":   r.powerState(),
+		"Boot": object{
+			"BootSourceOverrideEnabled":                        o.Mode,
+			"BootSourceOverrideTarget":                         target,
+			"BootSourceOverrideTarget@Redfish.AllowableValues": []string{"None", "Pxe", "Hdd"},
+			"BootSourceOverrideMode":                           "UEFI",
+			"BootSourceOverrideMode@Redfish.AllowableValues":   []string{"UEFI"},
+		},
+		"ProcessorSummary":   object{"Count": 1, "CoreCount": c.CPUs, "LogicalProcessorCount": c.CPUs, "Status": object{"State": "Enabled", "Health": "OK"}},
+		"MemorySummary":      object{"TotalSystemMemoryGiB": float64(c.MemoryBytes) / (1 << 30), "Status": object{"State": "Enabled", "Health": "OK"}},
+		"EthernetInterfaces": link(sys + "/EthernetInterfaces"),
+		"Links":              object{"ManagedBy": []object{link(manager)}, "Chassis": []object{link(enclosure)}},
+		"Actions": object{"#ComputerSystem.Reset": object{
+			"target":                            sys + "/Actions/ComputerSystem.Reset",
+			"ResetType@Redfish.AllowableValues": resetTypes,
+		}},
+	}
+}
+
+func (r *Redfish) managerDoc() object {
+	return object{
+		"@odata.id": manager, "@odata.type": "#Manager.v1_5_0.Manager",
+		"Id": "BMC", "Name": r.m.cfg.Node + " BMC", "ManagerType": "BMC", "PowerState": "On",
+		"Status": object{"State": "Enabled", "Health": "OK"},
+		"Links":  object{"ManagerForServers": []object{link(r.system())}, "ManagerForChassis": []object{link(enclosure)}},
+	}
+}
+
+func (r *Redfish) chassisDoc() object {
+	return object{
+		"@odata.id": enclosure, "@odata.type": "#Chassis.v1_5_0.Chassis",
+		"Id": "Chassis", "Name": r.m.cfg.Node + " chassis", "ChassisType": "RackMount",
+		"Status":     object{"State": "Enabled", "Health": "OK"},
+		"PowerState": r.powerState(),
+		"Links":      object{"ComputerSystems": []object{link(r.system())}, "ManagedBy": []object{link(manager)}},
+	}
+}
+
+func nicDoc(path string, n NIC) object {
+	return object{
+		"@odata.id": path, "@odata.type": "#EthernetInterface.v1_4_0.EthernetInterface",
+		"Id": n.MAC, "Name": "NIC " + n.MAC, "MACAddress": n.MAC, "PermanentMACAddress": n.MAC,
+		"Status": object{"State": "Enabled", "Health": "OK"},
+	}
+}
+
+// decode reads a small JSON request body.
+func decode(w http.ResponseWriter, req *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 64<<10)).Decode(v); err != nil {
+		fail(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func (r *Redfish) patchSystem(w http.ResponseWriter, req *http.Request) {
+	var body struct {
+		Boot *struct {
+			Enabled *string `json:"BootSourceOverrideEnabled"`
+			Target  *string `json:"BootSourceOverrideTarget"`
+			Mode    *string `json:"BootSourceOverrideMode"`
+		}
+	}
+	if !decode(w, req, &body) {
+		return
+	}
+	if body.Boot == nil {
+		fail(w, http.StatusBadRequest, "only Boot can be changed")
+		return
+	}
+	b := body.Boot
+	if b.Mode != nil && *b.Mode != "UEFI" {
+		fail(w, http.StatusBadRequest, "BootSourceOverrideMode must be UEFI")
+		return
+	}
+	o := r.m.Override()
+	if b.Target != nil {
+		dev, ok := bootTargets[*b.Target]
+		switch {
+		case *b.Target == "None":
+			o = Override{Mode: OverrideDisabled}
+		case !ok:
+			fail(w, http.StatusBadRequest, "BootSourceOverrideTarget must be None, Pxe or Hdd")
+			return
+		default:
+			o.Device = dev
+			// A target alone is a request to use it: once, unless an
+			// earlier request made overrides continuous.
+			if o.Mode == OverrideDisabled {
+				o.Mode = OverrideOnce
+			}
+		}
+	}
+	if b.Enabled != nil {
+		switch *b.Enabled {
+		case OverrideDisabled, OverrideOnce, OverrideContinuous:
+			o.Mode = *b.Enabled
+		default:
+			fail(w, http.StatusBadRequest, "BootSourceOverrideEnabled must be Disabled, Once or Continuous")
+			return
+		}
+	}
+	if o.Device == "" {
+		o.Mode = OverrideDisabled // nothing to override with
+	}
+	if (o.Device == BootNetwork && len(r.m.cfg.NICs) == 0) || (o.Device == BootDisk && len(r.m.cfg.Disks) == 0) {
+		fail(w, http.StatusBadRequest, "the node has no such boot device")
+		return
+	}
+	if err := r.m.SetOverride(o); err != nil {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	reply(w, http.StatusOK, r.systemDoc())
+}
+
+func (r *Redfish) reset(w http.ResponseWriter, req *http.Request) {
+	if req.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		fail(w, http.StatusMethodNotAllowed, "use POST")
+		return
+	}
+	var body struct{ ResetType string }
+	if !decode(w, req, &body) {
+		return
+	}
+	if err := Reset(r.m, body.ResetType); err != nil {
+		code := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, ErrPoweredOff):
+			code = http.StatusConflict
+		case errors.Is(err, errResetType):
+			code = http.StatusBadRequest
+		}
+		log.Printf("reset %s: %v", body.ResetType, err)
+		fail(w, code, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+var errResetType = errors.New("unknown ResetType, want one of " + strings.Join(resetTypes, ", "))
+
+// Reset performs a Redfish power action.
+func Reset(m *Machine, typ string) error {
+	switch typ {
+	case "On", "ForceOn":
+		return m.On()
+	case "ForceOff":
+		return m.Off()
+	case "GracefulShutdown":
+		return m.ACPIShutdown()
+	case "GracefulRestart":
+		return m.Restart()
+	case "ForceRestart", "PowerCycle":
+		return m.PowerCycle()
+	case "PushPowerButton":
+		if m.Power() == PowerOff {
+			return m.On()
+		}
+		return m.ACPIShutdown()
+	case "Nmi":
+		return m.NMI()
+	}
+	return errResetType
+}
