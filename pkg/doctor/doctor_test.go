@@ -68,3 +68,13 @@ func TestIPXEUsesRememberedDnsmasq(t *testing.T) {
 		t.Fatalf("checkIPXE = %+v, want OK with %s", c, ipxe)
 	}
 }
+
+func TestLibvirtIsOptionalWithContainers(t *testing.T) {
+	missing := Check{Name: "libvirt", Status: Fail}
+	if c := optionalLibvirt(missing, Check{Status: OK}); c.Status != Warn {
+		t.Errorf("with containers: %+v", c)
+	}
+	if c := optionalLibvirt(missing, Check{Status: Warn}); c.Status != Fail {
+		t.Errorf("without containers: %+v", c)
+	}
+}

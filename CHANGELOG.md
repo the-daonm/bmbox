@@ -13,6 +13,8 @@ versions may change behaviour.
   libvirt or sushy-tools. The lab's dnsmasq runs in a container too, with
   iPXE from the node image, so the host needs only KVM, systemd and a
   container engine. IPMI BMCs still need the default, `libvirt`.
+- `bmbox doctor` checks for Docker or Podman, and only warns about a missing
+  libvirt when labs can run in containers.
 
 ### Changed
 - Expanded contributor onboarding and BMC documentation with fork/PR steps,
