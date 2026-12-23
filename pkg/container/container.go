@@ -83,6 +83,16 @@ func (e *Engine) Version(ctx context.Context) (string, error) {
 	return e.run(ctx, nil, "--version")
 }
 
+// NeedsNewPrivileges reports whether QEMU only works without
+// no-new-privileges: Podman with AppArmor then gives processes a mixed
+// profile that may not signal itself, and QEMU signals its own threads. Of
+// the two, AppArmor protects more, as a node is root with few capabilities
+// already. Docker has no such field and answers with an error.
+func (e *Engine) NeedsNewPrivileges(ctx context.Context) bool {
+	out, err := e.run(ctx, nil, "info", "--format", "{{.Host.Security.AppArmorEnabled}}")
+	return err == nil && out == "true"
+}
+
 // EnsureImage makes the image present: DefaultImage is built, any other is
 // pulled. It reports whether it had to.
 func (e *Engine) EnsureImage(ctx context.Context, image string) (bool, error) {
@@ -160,6 +170,9 @@ type Spec struct {
 	ReadOnly []string // host paths mounted read-only at the same path
 	Writable []string // host paths mounted at the same path
 	Cmd      []string
+	// NewPrivileges leaves out no-new-privileges, see
+	// Engine.NeedsNewPrivileges.
+	NewPrivileges bool
 }
 
 // RunArgs renders the command line that creates the container. It shares the
@@ -173,8 +186,11 @@ func RunArgs(s Spec) []string {
 		"--cap-drop", "ALL", "--cap-add", "NET_ADMIN",
 		// With BMBOX_HOME the config belongs to the invoking user, not root.
 		"--cap-add", "DAC_OVERRIDE",
-		"--security-opt", "no-new-privileges", "--security-opt", "label=disable",
+		"--security-opt", "label=disable",
 		"--read-only", "--tmpfs", "/tmp"}
+	if !s.NewPrivileges {
+		args = append(args, "--security-opt", "no-new-privileges")
+	}
 	for _, c := range s.Caps {
 		args = append(args, "--cap-add", c)
 	}

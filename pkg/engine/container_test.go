@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +52,14 @@ func TestDiskSizeChangeIsRefused(t *testing.T) {
 	}
 	if err := checkDiskSizes(node.Config{Disks: []node.Disk{{Path: p, Size: 2 << 30}}}); err == nil {
 		t.Error("a different size must be refused")
+	}
+}
+
+func TestNoNewPrivilegesIsTheDefault(t *testing.T) {
+	for _, s := range []container.Spec{{}, {NewPrivileges: true}} {
+		if has := slices.Contains(container.RunArgs(s), "no-new-privileges"); has == s.NewPrivileges {
+			t.Errorf("NewPrivileges %v: no-new-privileges = %v", s.NewPrivileges, has)
+		}
 	}
 }
 

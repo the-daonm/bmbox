@@ -155,6 +155,7 @@ func (r *containerRuntime) EnsureBMCs(ctx context.Context, t *topology.Topology,
 	}
 	prev, _ := ws.LoadState(lab)
 	log("==> Nodes")
+	newPrivileges := r.engine.NeedsNewPrivileges(ctx)
 	var ca *bmc.CA
 	for i := range t.Spec.Nodes {
 		n := &t.Spec.Nodes[i]
@@ -206,7 +207,8 @@ func (r *containerRuntime) EnsureBMCs(ctx context.Context, t *topology.Topology,
 		spec := container.Spec{
 			Name: name, Image: nodeImage(t), Devices: nodeDevices(),
 			ReadOnly: []string{bin, dir}, Writable: []string{t.Spec.Storage.Path, filepath.Join(SerialRoot, lab)},
-			Cmd: []string{bin, "node-agent", cfgFile},
+			Cmd:           []string{bin, "node-agent", cfgFile},
+			NewPrivileges: newPrivileges,
 		}
 		if n.BMC != nil {
 			spec.ReadOnly = append(spec.ReadOnly, bmcDir)
