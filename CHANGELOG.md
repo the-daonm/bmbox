@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- Topology parsing now rejects extra YAML documents instead of silently
+  ignoring them.
 - Firewall rule discovery and cleanup now report inspection errors instead
   of treating inaccessible rules as an empty chain.
 - `bmbox setup`, `up`, and `doctor` now report malformed or unreadable
