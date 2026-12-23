@@ -51,7 +51,8 @@ node1  redfish  admin     q7XkM2pR9vTb3nWc  https://127.0.0.1:8300/redfish/v1/Sy
   history.
 - **One BMC per node.** Redfish (sushy-tools) over HTTPS, or IPMI
   (virtualbmc). Each BMC only controls its own node. Passwords are generated
-  unless you set them.
+  unless you set them. See the [BMC guide](docs/bmcs.md) for credential and
+  endpoint examples.
 - **Networks.** Linux bridges, optional host address, DHCP with fixed
   addresses, and netboot of a kernel and initrd or your own iPXE script.
   Existing bridges, such as an Ironic provisioning network, can be attached
