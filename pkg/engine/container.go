@@ -127,12 +127,8 @@ func (r *containerRuntime) EnsureNodes(ctx context.Context, t *topology.Topology
 	log("==> Containers (%s)", ver)
 	st.ContainerEngine = r.engine.String()
 	image := nodeImage(t)
-	if image == container.DefaultImage() {
-		log("    image     %s (built on first use, this takes a few minutes)", image)
-	} else {
-		log("    image     %s", image)
-	}
-	if _, err := r.engine.EnsureImage(ctx, image); err != nil {
+	log("    image     %s", image)
+	if err := r.engine.EnsureImage(ctx, image, log); err != nil {
 		return fmt.Errorf("node image: %w", err)
 	}
 	st.Pool = workspace.PoolState{Name: t.PoolName(), Path: t.Spec.Storage.Path}

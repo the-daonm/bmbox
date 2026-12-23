@@ -161,7 +161,7 @@ Everything except names has a default. See
 |---|---|---|
 | `metadata.name` | required | Lab name, prefix of everything bmbox creates |
 | `spec.runtime` | `libvirt` | `libvirt` or `container` |
-| `spec.image` | built by bmbox | Node image, with `runtime: container` |
+| `spec.image` | published with the release | Node image, with `runtime: container` |
 | `spec.defaults` | 2 CPUs, 4 GiB, one 20 GiB disk, boot `[network, disk]` | Node defaults |
 | `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool) |
 | `spec.uefi.loader`, `varsTemplate` | asked from libvirt | OVMF images |
@@ -193,7 +193,9 @@ Each node is a Docker or Podman container holding its own QEMU and a Redfish
 or IPMI BMC built into bmbox. DHCP and netboot run in one more container per lab, from
 the same image, which holds dnsmasq and iPXE. The host only needs KVM, systemd
 and Docker or Podman: `bmbox setup` is not needed, and does not install a
-container engine. The first `up` builds the image. A `spec.image` of your own
+container engine. The first `up` pulls the image published with
+the release, whose digest is fixed in the binary, or builds it if it cannot; a
+bmbox you built yourself always builds it. A `spec.image` of your own
 must have QEMU, OVMF, dnsmasq and iPXE where Debian installs them.
 
 With both installed, bmbox uses Docker; set `BMBOX_CONTAINER_ENGINE=podman` for

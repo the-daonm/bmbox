@@ -45,3 +45,19 @@ Issues and pull requests are welcome. See
 [CONTRIBUTING.md](https://github.com/the-daonm/bmbox/blob/main/CONTRIBUTING.md).
 Report security problems as described in
 [SECURITY.md](https://github.com/the-daonm/bmbox/blob/main/SECURITY.md).
+
+## Releases
+
+Pushing a tag `v*` runs `.github/workflows/release.yml`. It publishes the node
+image as `ghcr.io/the-daonm/bmbox-node:<tag>` with a signed provenance
+attestation, builds bmbox with that image's digest in it, runs the container
+end-to-end test with the two, and only then creates the GitHub release.
+
+GitHub may create the package as private. The release then stops at "The image
+is public": change the package's visibility and run the failed job again.
+
+Anyone can check where an image comes from:
+
+```bash
+gh attestation verify oci://ghcr.io/the-daonm/bmbox-node:<tag> --repo the-daonm/bmbox
+```

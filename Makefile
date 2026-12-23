@@ -4,6 +4,10 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 PKG     := github.com/the-daonm/bmbox/cmd
 LDFLAGS := -s -w -X $(PKG).version=$(VERSION) -X $(PKG).commit=$(COMMIT) -X $(PKG).date=$(DATE)
+# The published node image of a release, name@sha256:digest (see release.yml).
+# Without it, bmbox builds the image where it is used.
+NODE_IMAGE ?=
+LDFLAGS += $(if $(NODE_IMAGE),-X github.com/the-daonm/bmbox/pkg/container.published=$(NODE_IMAGE))
 GO      ?= go
 NFPM    := $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 STATICCHECK := $(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2
