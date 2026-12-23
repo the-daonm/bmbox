@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
 	"github.com/the-daonm/bmbox/pkg/topology"
+	"github.com/the-daonm/bmbox/pkg/workspace"
 )
 
 // orphans are resources bmbox created for the lab that the topology no
@@ -91,14 +91,15 @@ func stopNetboot(ctx context.Context, sd *systemd.Manager, lab, unit string) err
 }
 
 // reconcile reports orphans, and removes them when opt.Prune is set.
-func reconcile(ctx context.Context, t *topology.Topology, hv *hypervisor.Client, sd *systemd.Manager,
+func reconcile(ctx context.Context, t *topology.Topology, rt nodeRuntime, sd *systemd.Manager,
 	opt Options, log func(string, ...any)) error {
 	lab := t.Metadata.Name
-	d, err := discover(ctx, lab, hv, sd)
+	d, err := discover(ctx, lab, rt, sd)
 	if err != nil {
 		return err
 	}
-	vols, err := hv.PoolVolumes(t.PoolName())
+	pool := workspace.PoolState{Name: t.PoolName(), Path: t.Spec.Storage.Path}
+	vols, err := rt.Volumes(pool)
 	if err != nil {
 		return err
 	}
@@ -147,13 +148,13 @@ func reconcile(ctx context.Context, t *topology.Topology, hv *hypervisor.Client,
 		log("    bmc     %s stopped", n)
 	}
 	for _, n := range o.nodes {
-		if _, err := hv.DeleteNode(lab, n, t.DomainName(n)); err != nil {
+		if _, err := rt.DeleteNode(lab, n); err != nil {
 			errs = append(errs, err)
 			continue
 		}
 		log("    node    %s undefined", n)
 	}
-	if err := hv.DeleteVolumes(t.PoolName(), o.volumes); err != nil {
+	if err := rt.DeleteVolumes(pool, o.volumes); err != nil {
 		errs = append(errs, err)
 	} else {
 		for _, v := range o.volumes {
