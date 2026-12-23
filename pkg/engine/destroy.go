@@ -133,7 +133,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 func ownsVolume(nodes []string) func(string) bool {
 	return func(v string) bool {
 		for _, n := range nodes {
-			if v == NVRAMVolumeName(n) || v == StateVolumeName(n) {
+			if v == NVRAMVolumeName(n) || v == StateVolumeName(n) || v == MediaVolumeNames(n)[0] || v == MediaVolumeNames(n)[1] {
 				return true
 			}
 			rest, ok := strings.CutPrefix(v, n+"-disk")

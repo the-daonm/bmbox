@@ -19,6 +19,7 @@ const (
 const (
 	BootNetwork = "network"
 	BootDisk    = "disk"
+	BootCD      = "cdrom" // only as a boot override
 )
 
 // Config describes one node. Every path is as seen in the container.
@@ -38,6 +39,8 @@ type Config struct {
 	ControlSocket string `json:"controlSocket"`
 	// StateFile keeps the boot override, which a real BMC also remembers.
 	StateFile string `json:"stateFile"`
+	// Media is where the image in the CD drive is kept, "" without a drive.
+	Media string `json:"media,omitempty"`
 
 	BMC *BMCConfig `json:"bmc,omitempty"`
 }

@@ -62,6 +62,12 @@ func NVRAMVolumeName(node string) string       { return node + "-VARS.fd" }
 // StateVolumeName holds a container node's BMC settings (boot override).
 func StateVolumeName(node string) string { return node + "-bmc.json" }
 
+// MediaVolumeNames are the image in a container node's virtual CD drive, and
+// one still being downloaded.
+func MediaVolumeNames(node string) [2]string {
+	return [2]string{node + "-media.iso", node + "-media.iso.tmp"}
+}
+
 // NodeSpec maps a topology node onto hypervisor inputs.
 func NodeSpec(t *topology.Topology, n *topology.Node, fw hypervisor.Firmware, disks []string, nvram string) hypervisor.NodeSpec {
 	spec := hypervisor.NodeSpec{

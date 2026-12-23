@@ -58,7 +58,7 @@ jobs:
         run: docker manifest inspect "$NODE_IMAGE" >/dev/null
       - name: The release works with it
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool mtools xorriso
           BMBOX=bin/bmbox E2E_NODE_IMAGE="$NODE_IMAGE" scripts/e2e-container.sh
       - name: Publish the GitHub release
         env:

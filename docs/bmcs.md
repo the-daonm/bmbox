@@ -55,6 +55,36 @@ ipmitool -I lanplus -H 127.0.0.1 -p 6330 -U admin -a power on
 Use the actual endpoint, port and username shown by `bmbox credentials`; the
 values above are examples.
 
+## Boot an ISO image
+
+With `runtime: container`, a Redfish node has a virtual CD drive. Give it the
+URL of an image and make it the next boot device:
+
+```bash
+BMC=https://127.0.0.1:8300/redfish/v1
+CD=$BMC/Managers/BMC/VirtualMedia/Cd
+rf() { curl --cacert /var/lib/bmbox/ca/ca.crt --user admin "$@"; }
+
+rf -X POST -d '{"Image":"http://192.0.2.10/installer.iso"}' \
+  $CD/Actions/VirtualMedia.InsertMedia
+rf -X PATCH -d '{"Boot":{"BootSourceOverrideTarget":"Cd","BootSourceOverrideEnabled":"Once"}}' \
+  $BMC/Systems/UUID
+rf -X POST -d '{"ResetType":"On"}' $BMC/Systems/UUID/Actions/ComputerSystem.Reset
+
+# when the installer is done with it:
+rf -X POST $CD/Actions/VirtualMedia.EjectMedia
+```
+
+- The image must boot with UEFI. The host downloads it to the lab's storage
+  before `InsertMedia` answers, so allow for its size and time.
+- Images can be changed while the node is on. The drive is empty again when
+  the node's container restarts.
+- `UserName` and `Password` are sent to the image's server. An `https` server
+  needs a certificate that a public CA signed, unless you set
+  `VerifyCertificate` to `false` on the drive (`PATCH $CD`).
+- Whoever has the BMC's password can make the host fetch any `http` or
+  `https` URL it can reach, as with a physical BMC.
+
 ## Passwords
 
 Without a password in the topology, `up` generates a random password per

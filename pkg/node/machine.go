@@ -24,7 +24,7 @@ const (
 // order.
 type Override struct {
 	Mode   string `json:"mode"`
-	Device string `json:"device"` // BootNetwork or BootDisk
+	Device string `json:"device"` // a Boot constant
 }
 
 // ErrPoweredOff is returned by operations that need a running node.
@@ -39,6 +39,9 @@ type Machine struct {
 	proc     *process // nil when powered off
 	override Override
 	closed   bool
+	media    Media
+
+	inserting sync.Mutex // held while an image is downloaded and inserted
 }
 
 type process struct {
@@ -56,7 +59,20 @@ func NewMachine(c Config) (*Machine, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read %s: %w", c.StateFile, err)
 	}
+	if c.Media != "" {
+		// Left by an agent that did not stop in order.
+		if err := errors.Join(removeFile(c.Media), removeFile(c.Media+".tmp")); err != nil {
+			return nil, err
+		}
+	}
 	return m, prepareStorage(c)
+}
+
+func removeFile(path string) error {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // Power returns PowerOn or PowerOff.
@@ -117,7 +133,7 @@ func (m *Machine) on() error {
 	os.Remove(qmpSocket)
 	os.Remove(m.cfg.SerialSocket)
 
-	cmd := exec.Command(m.qemu, qemuArgs(m.cfg, loader, qmpSocket, m.order(), vhostErr == nil)...)
+	cmd := exec.Command(m.qemu, qemuArgs(m.cfg, loader, qmpSocket, m.order(), vhostErr == nil, m.media != (Media{}))...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	cmd.ExtraFiles = taps
 	// Its own process group: a Ctrl-C meant for the agent must not reach
@@ -265,7 +281,15 @@ func (m *Machine) Override() Override {
 
 // HasBootDevice reports whether the node has a device of the kind.
 func (m *Machine) HasBootDevice(device string) bool {
-	return device == BootNetwork && len(m.cfg.NICs) > 0 || device == BootDisk && len(m.cfg.Disks) > 0
+	switch device {
+	case BootNetwork:
+		return len(m.cfg.NICs) > 0
+	case BootDisk:
+		return len(m.cfg.Disks) > 0
+	case BootCD:
+		return m.cfg.Media != ""
+	}
+	return false
 }
 
 // SetOverride changes the boot device from the next boot on.

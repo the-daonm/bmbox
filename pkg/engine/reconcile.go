@@ -43,6 +43,9 @@ func findOrphans(t *topology.Topology, d discovered, poolVolumes []string) orpha
 		}
 		expected[NVRAMVolumeName(n.Name)] = true
 		expected[StateVolumeName(n.Name)] = true
+		for _, v := range MediaVolumeNames(n.Name) {
+			expected[v] = true
+		}
 		nodes = append(nodes, n.Name)
 	}
 	for _, n := range d.nodes {

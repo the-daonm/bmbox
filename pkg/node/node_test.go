@@ -24,7 +24,7 @@ func testMachine(t *testing.T) *Machine {
 
 func TestQEMUArgs(t *testing.T) {
 	c := testMachine(t).cfg
-	args := strings.Join(qemuArgs(c, "/fw/CODE.fd", "/tmp/q.sock", c.Boot, false), " ")
+	args := strings.Join(qemuArgs(c, "/fw/CODE.fd", "/tmp/q.sock", c.Boot, false, false), " ")
 	for _, want := range []string{
 		"file=/d/a,,b.qcow2",
 		"id=net0,netdev=tap-net0,mac=52:54:00:00:00:01,romfile=,bootindex=1",

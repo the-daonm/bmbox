@@ -69,8 +69,8 @@ jobs:
           docker rmi 127.0.0.1:5000/bmbox-node:e2e
           echo "NODE_IMAGE=127.0.0.1:5000/bmbox-node@$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")" >>"$GITHUB_ENV"
       - run: make build NODE_IMAGE="$NODE_IMAGE"
-      - name: ipmitool, as a client for the test
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool
+      - name: ipmitool and tools to make a CD image, for the test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool mtools xorriso
       - name: End-to-end test (container runtime)
         run: |
           ${{ matrix.engine }} --version

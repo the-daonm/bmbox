@@ -104,6 +104,9 @@ func NodeConfig(t *topology.Topology, n *topology.Node, bmcDir string) node.Conf
 		if b.UseTLS() {
 			c.BMC.CertFile, c.BMC.KeyFile = bmc.CertPaths(bmcDir)
 		}
+		if b.Type == topology.BMCRedfish {
+			c.Media = filepath.Join(dir, MediaVolumeNames(n.Name)[0])
+		}
 	}
 	return c
 }
