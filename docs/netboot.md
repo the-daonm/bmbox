@@ -29,3 +29,24 @@ dnsmasq.
 !!! warning
     Do not enable `dhcp` on a network where another DHCP server already
     answers, such as an Ironic provisioning network.
+
+## Install with Ironic
+
+A standalone Ironic can use the lab's DHCP instead of its own. Point the lab
+at the iPXE script Ironic serves, `[deploy]http_url` plus `/boot.ipxe`:
+
+```yaml
+spec:
+  networks: [{name: pxe, cidr: 172.30.92.0/24, dhcp: {}}]
+  netboot: {script: "http://172.30.92.1:8089/boot.ipxe"}
+```
+
+In `ironic.conf`:
+
+- `[dhcp]dhcp_provider = none`: bmbox's dnsmasq hands out the addresses.
+- `[inspector]update_pxe_enabled = false`, if you inspect nodes over Redfish:
+  it does not tell which NIC netboots, and Ironic would turn PXE off on every
+  port.
+
+Set `boot: [disk]` on the nodes, so that they only netboot when Ironic asks.
+`scripts/e2e-ironic.py` in the repository has a complete configuration.

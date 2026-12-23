@@ -8,7 +8,7 @@ GO      ?= go
 NFPM    := $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 STATICCHECK := $(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2
 
-.PHONY: build test lint e2e e2e-container dist packages docs clean
+.PHONY: build test lint e2e e2e-container e2e-ironic dist packages docs clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/bmbox .
@@ -28,6 +28,10 @@ e2e: build
 # On a host with Docker or Podman, KVM and sudo.
 e2e-container: build
 	BMBOX=bin/bmbox scripts/e2e-container.sh
+
+# The same, and downloads 300 MiB (E2E_CACHE=dir keeps them).
+e2e-ironic: build
+	BMBOX=bin/bmbox scripts/e2e-ironic.sh
 
 # Release artifacts in dist/: a tarball, a .deb and an .rpm.
 dist: build
