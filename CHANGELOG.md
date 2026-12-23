@@ -15,7 +15,9 @@ versions may change behaviour.
   systemd and a container engine. Its Redfish BMC also takes session logins
   and lists processors and disks, for Tinkerbell and for Ironic's hardware
   inspection. `BMBOX_CONTAINER_ENGINE` picks Docker or Podman when a lab is
-  created, and later commands use the same one.
+  created, and later commands use the same one. Releases pull a signed node
+  image from `ghcr.io/the-daonm/bmbox-node`, pinned by digest, and build it
+  when they cannot.
 - `bmbox doctor` checks for Docker or Podman, and only warns about a missing
   libvirt when labs can run in containers.
 

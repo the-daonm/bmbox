@@ -31,10 +31,17 @@ const (
 //go:embed Dockerfile
 var dockerfile []byte
 
-// DefaultImage is the node image, built locally from the Dockerfile in this
-// binary and tagged with its digest: another Dockerfile is another image.
+// published is the node image of a release, with its digest, so that nobody
+// can change what a release runs. Set when linking (NODE_IMAGE in the
+// Makefile); empty in other builds, which never ask a registry for it.
+var published string
+
+// DefaultImage is the node image's local name, whether it was pulled or built
+// from the Dockerfile in this binary. The tag is a digest of both: another
+// Dockerfile or another published image is another image.
 func DefaultImage() string {
-	return fmt.Sprintf("localhost/bmbox-node:%x", sha256.Sum256(dockerfile))[:len("localhost/bmbox-node:")+12]
+	sum := sha256.Sum256(append(bytes.Clone(dockerfile), published...))
+	return fmt.Sprintf("localhost/bmbox-node:%x", sum[:6])
 }
 
 type Engine struct{ bin string }
@@ -96,18 +103,31 @@ func (e *Engine) NeedsNewPrivileges(ctx context.Context) bool {
 	return err == nil && out == "true"
 }
 
-// EnsureImage makes the image present: DefaultImage is built, any other is
-// pulled. It reports whether it had to.
-func (e *Engine) EnsureImage(ctx context.Context, image string) (bool, error) {
+// EnsureImage makes the image present. DefaultImage is pulled if this is a
+// release, and built if that fails or it is not; any other image is pulled.
+func (e *Engine) EnsureImage(ctx context.Context, image string, log func(format string, args ...any)) error {
 	if _, err := e.run(ctx, nil, "image", "inspect", image); err == nil {
-		return false, nil
+		return nil
 	}
-	if image == DefaultImage() {
-		_, err := e.run(ctx, dockerfile, "build", "-t", image, "-")
-		return true, err
+	if image != DefaultImage() {
+		log("    image     pulling %s", image)
+		_, err := e.run(ctx, nil, "pull", image)
+		return err
 	}
-	_, err := e.run(ctx, nil, "pull", image)
-	return true, err
+	if published != "" {
+		log("    image     pulling %s", published)
+		_, err := e.run(ctx, nil, "pull", published)
+		if err == nil {
+			_, err = e.run(ctx, nil, "tag", published, image)
+		}
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		log("    image     %v", err)
+	}
+	log("    image     building it, this takes a few minutes")
+	_, err := e.run(ctx, dockerfile, "build", "-t", image, "-")
+	return err
 }
 
 // Container is an existing container.
