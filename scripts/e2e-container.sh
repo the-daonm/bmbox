@@ -8,7 +8,12 @@ N=bmbox-$LAB-n1
 ENGINE=${BMBOX_CONTAINER_ENGINE:-$(command -v docker || command -v podman)} || { echo "no docker or podman" >&2; exit 2; }
 TMP=$(mktemp -d)
 bm() { sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" "$BMBOX" "$@"; }
-trap 'bm destroy --lab $LAB >/dev/null 2>&1; rm -rf "$TMP"' EXIT
+# Building the node image can outlast sudo's timeout, and a password prompt
+# in the middle of the test looks like a hang: ask now and keep it fresh.
+sudo -v || { echo "sudo is required" >&2; exit 2; }
+while sleep 60; do sudo -n -v 2>/dev/null || exit; done &
+KEEPALIVE=$!
+trap 'bm destroy --lab $LAB >/dev/null 2>&1; kill $KEEPALIVE 2>/dev/null; rm -rf "$TMP"' EXIT
 topo() { cat <<YAML
 apiVersion: bmbox.io/v1alpha1
 kind: Topology
