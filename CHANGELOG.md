@@ -12,7 +12,9 @@ versions may change behaviour.
   container with its own QEMU and a Redfish or IPMI BMC built into bmbox,
   without libvirt, sushy-tools or virtualbmc. The lab's dnsmasq runs in a
   container too, with iPXE from the node image, so the host needs only KVM,
-  systemd and a container engine.
+  systemd and a container engine. Its Redfish BMC also takes session logins
+  and lists processors and disks, for Tinkerbell and for Ironic's hardware
+  inspection.
 - `bmbox doctor` checks for Docker or Podman, and only warns about a missing
   libvirt when labs can run in containers.
 
