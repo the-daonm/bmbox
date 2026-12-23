@@ -148,6 +148,7 @@ func Config(s Spec) string {
 		w("interface=%s", n.Bridge)
 	}
 	w("user=nobody")
+	w("pid-file=") // none: the default is that of the host's own dnsmasq
 	w("log-facility=-")
 	w("dhcp-authoritative")
 	w("dhcp-leasefile=%s", s.LeaseFile())

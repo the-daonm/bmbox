@@ -17,6 +17,8 @@ versions may change behaviour.
   safer credential examples, and network exposure guidance.
 
 ### Fixed
+- The lab's dnsmasq no longer overwrites the PID file of the host's own
+  dnsmasq.
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
 - `bmbox up` now reports corrupt or incompatible previous lab state instead

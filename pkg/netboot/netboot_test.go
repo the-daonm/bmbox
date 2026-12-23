@@ -29,7 +29,7 @@ func testSpec(dir string, boot *Boot) Spec {
 func TestConfig(t *testing.T) {
 	cfg := Config(testSpec("/var/lib/bmbox/lab1", &Boot{Kernel: "/k"}))
 	for _, want := range []string{
-		"port=0\n", "bind-interfaces\n", "interface=bmb-lab1-pxe\n",
+		"port=0\n", "pid-file=\n", "bind-interfaces\n", "interface=bmb-lab1-pxe\n",
 		"dhcp-leasefile=/var/lib/bmbox/lab1/dnsmasq.leases\n",
 		"dhcp-range=set:pxe,10.20.0.2,10.20.0.254,255.255.255.0,1h\n",
 		"dhcp-host=52:54:00:aa:00:01,10.20.0.10,n1\n",
