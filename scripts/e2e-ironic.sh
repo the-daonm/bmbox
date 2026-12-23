@@ -80,22 +80,8 @@ trap cleanup EXIT
 mkdir -p "$TMP/work/files"
 # Ironic only reads files below its work directory.
 cp "$CACHE"/{ipa.kernel,ipa.initramfs} "$TMP/work/files/"
-# With UEFI, CirrOS boots without a serial console: rewrite its grub.cfg in
-# place, in the same number of bytes.
 qemu-img convert -O raw "$CACHE/cirros.img" "$TMP/work/files/cirros.img"
-python3 - "$TMP/work/files/cirros.img" <<'PY'
-import mmap, re, sys
-with open(sys.argv[1], "r+b") as f, mmap.mmap(f.fileno(), 0) as image:
-    found = list(re.finditer(rb"set default=0\nset timeout=1\nmenuentry 'CirrOS' \{.*?\n\}\n", image, re.S))
-    if len(found) != 1:
-        sys.exit(f"found {len(found)} grub.cfg in the CirrOS image, want 1")
-    old = found[0].group()
-    kernel = re.search(rb"linux +(\S+)", old).group(1)
-    initrd = re.search(rb"initrd +(\S+)", old).group(1)
-    new = (b"search --no-floppy --label --set=root cirros-rootfs\n"
-           b"linux " + kernel + b" LABEL=cirros-rootfs ro console=ttyS0\ninitrd " + initrd + b"\nboot\n")
-    image[found[0].start():found[0].end()] = new.ljust(len(old), b"\n")
-PY
+python3 "$HERE/cirros-serial.py" "$TMP/work/files/cirros.img"
 
 PYTHON=${E2E_IRONIC_PYTHON:-$TMP/venv/bin/python}
 if [ -z "${E2E_IRONIC_PYTHON:-}" ]; then
