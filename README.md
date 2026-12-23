@@ -157,6 +157,8 @@ Everything except names has a default. See
 | Field | Default | Meaning |
 |---|---|---|
 | `metadata.name` | required | Lab name, prefix of everything bmbox creates |
+| `spec.runtime` | `libvirt` | `libvirt` or `container` |
+| `spec.image` | built by bmbox | Node image, with `runtime: container` |
 | `spec.defaults` | 2 CPUs, 4 GiB, one 20 GiB disk, boot `[network, disk]` | Node defaults |
 | `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool) |
 | `spec.uefi.loader`, `varsTemplate` | asked from libvirt | OVMF images |
@@ -173,6 +175,25 @@ Everything except names has a default. See
 | `nodes[].bmc.username` | `admin` | |
 | `nodes[].bmc.password` / `passwordFile` / `passwordEnv` | generated | See [BMCs](#bmcs) |
 | `nodes[].bmc.tls` | `true` for Redfish | Serve Redfish over HTTPS |
+
+## Container runtime (experimental)
+
+With `runtime: container`, bmbox does not use libvirt or sushy-tools:
+
+```yaml
+spec:
+  runtime: container   # default: libvirt
+```
+
+Each node is a Docker or Podman container holding its own QEMU and a Redfish
+BMC built into bmbox. It needs Docker or Podman, KVM, and dnsmasq and iPXE
+for DHCP and netboot. The first `up` builds the node image. IPMI is not
+available yet, and `bmbox setup` does not install a container engine.
+
+Containers use the host's network with `NET_ADMIN`, to reach the lab
+bridges: they are packaging, not a security boundary. Restarting the
+container engine can power nodes off; run `up` again afterwards. To
+change `runtime` for an existing lab, destroy it first.
 
 ## BMCs
 
