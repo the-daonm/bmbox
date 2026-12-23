@@ -46,7 +46,10 @@ Requires root.`,
 			return err
 		}
 		// Tool paths: flag, then environment, then what worked last time.
-		tools := ws.LoadTools()
+		tools, err := ws.LoadTools()
+		if err != nil {
+			return err
+		}
 		sushy := firstNonEmpty(sushyPath, os.Getenv(bmc.EnvSushyEmulator), tools.SushyEmulator)
 		vbmc := firstNonEmpty(vbmcPath, os.Getenv(bmc.EnvVBMC), tools.VBMC)
 		dnsmasq := firstNonEmpty(dnsmasqPath, os.Getenv(netboot.EnvDnsmasq), tools.Dnsmasq)

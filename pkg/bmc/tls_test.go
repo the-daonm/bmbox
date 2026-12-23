@@ -24,6 +24,67 @@ func TestCAIsCreatedOnceAndReused(t *testing.T) {
 	}
 }
 
+func TestEnsureCADoesNotReplaceDamagedExistingIdentity(t *testing.T) {
+	dir := t.TempDir()
+	w := &dirWriter{secrets: map[string]bool{}}
+	if _, err := EnsureCA(dir, w); err != nil {
+		t.Fatal(err)
+	}
+	keyPath := caKeyPath(dir)
+	keyBefore, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(CACertPath(dir), []byte("corrupt certificate"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.secrets = map[string]bool{}
+
+	if _, err := EnsureCA(dir, w); err == nil {
+		t.Fatal("expected damaged existing CA to be reported")
+	}
+	keyAfter, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(keyAfter) != string(keyBefore) {
+		t.Fatal("damaged CA caused the existing private key to be replaced")
+	}
+	if w.secrets[filepath.Base(keyPath)] {
+		t.Fatal("damaged CA caused a new private key to be written")
+	}
+}
+
+func TestEnsureCARequiresCertificateAndKeyPair(t *testing.T) {
+	dir := t.TempDir()
+	w := &dirWriter{secrets: map[string]bool{}}
+	if _, err := EnsureCA(dir, w); err != nil {
+		t.Fatal(err)
+	}
+	certBefore, err := os.ReadFile(CACertPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(caKeyPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	w.secrets = map[string]bool{}
+
+	if _, err := EnsureCA(dir, w); err == nil {
+		t.Fatal("expected incomplete CA pair to be reported")
+	}
+	certAfter, err := os.ReadFile(CACertPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(certAfter) != string(certBefore) {
+		t.Fatal("incomplete CA pair caused the existing certificate to be replaced")
+	}
+	if w.secrets[filepath.Base(caKeyPath(dir))] {
+		t.Fatal("incomplete CA pair caused a new private key to be written")
+	}
+}
+
 func TestCertIsReissuedOnlyWhenNeeded(t *testing.T) {
 	caDir, dir := t.TempDir(), t.TempDir()
 	w := &dirWriter{secrets: map[string]bool{}}

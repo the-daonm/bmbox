@@ -46,7 +46,10 @@ It is safe to run again. Requires root, except with --dry-run.`,
 			venv = setup.DefaultVenvDir(ws)
 		}
 		out := progress()
-		known := ws.LoadTools()
+		known, err := ws.LoadTools()
+		if err != nil {
+			return err
+		}
 		tools, err := setup.Run(setup.Options{
 			Out: out, System: setup.Host{Out: out},
 			DryRun: setupDryRun, SkipPackages: setupSkipPackages,

@@ -33,7 +33,10 @@ error when a check fails.`,
 		if err != nil {
 			return err
 		}
-		known := ws.LoadTools()
+		known, err := ws.LoadTools()
+		if err != nil {
+			return err
+		}
 		checks := doctor.Run(context.Background(), doctor.Options{
 			LibvirtURI: libvirtURI,
 			Workspace:  ws,
