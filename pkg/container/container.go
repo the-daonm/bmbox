@@ -24,6 +24,7 @@ const EnvEngine = "BMBOX_CONTAINER_ENGINE"
 const (
 	LabelLab    = "io.bmbox.lab"
 	LabelNode   = "io.bmbox.node"
+	LabelRole   = "io.bmbox.role"   // of a container that is not a node
 	LabelConfig = "io.bmbox.config" // digest of what the container was created from
 )
 
@@ -149,12 +150,13 @@ func (e *Engine) LabNodes(ctx context.Context, lab string) ([]string, error) {
 	return nodes, nil
 }
 
-// Spec is a node's container.
+// Spec is a container of a lab: a node or its dnsmasq.
 type Spec struct {
 	Name     string
 	Image    string
 	Labels   map[string]string
 	Devices  []string
+	Caps     []string // capabilities besides those every container has
 	ReadOnly []string // host paths mounted read-only at the same path
 	Writable []string // host paths mounted at the same path
 	Cmd      []string
@@ -173,8 +175,13 @@ func RunArgs(s Spec) []string {
 		"--cap-add", "DAC_OVERRIDE",
 		"--security-opt", "no-new-privileges", "--security-opt", "label=disable",
 		"--read-only", "--tmpfs", "/tmp"}
-	for _, k := range []string{LabelLab, LabelNode, LabelConfig} {
-		args = append(args, "--label", k+"="+s.Labels[k])
+	for _, c := range s.Caps {
+		args = append(args, "--cap-add", c)
+	}
+	for _, k := range []string{LabelLab, LabelNode, LabelRole, LabelConfig} {
+		if v := s.Labels[k]; v != "" {
+			args = append(args, "--label", k+"="+v)
+		}
 	}
 	for _, d := range s.Devices {
 		args = append(args, "--device", d)

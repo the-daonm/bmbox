@@ -59,8 +59,8 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 	leases := map[string]string{} // MAC -> IP
 	if st.DHCP != nil {
 		out.DHCPState = "unknown"
-		if sd != nil {
-			out.DHCPState = sd.State(ctx, st.DHCP.Unit)
+		if h := dhcpHostOf(rt, sd); h != nil {
+			out.DHCPState = h.State(ctx, st.DHCP.Unit)
 		}
 		var err error
 		leases, err = readLeaseAddresses(st.DHCP.LeaseFile, time.Now())

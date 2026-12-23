@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/the-daonm/bmbox/pkg/bmc"
-	"github.com/the-daonm/bmbox/pkg/netboot"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
 	"github.com/the-daonm/bmbox/pkg/topology"
@@ -25,7 +24,7 @@ type discovered struct {
 	units   map[string]string // node -> unit
 	bridges map[string]string // network -> bridge
 	rules   map[string]string // network -> bridge of a FORWARD rule
-	dhcp    string            // the lab's dnsmasq unit, if loaded
+	dhcp    string            // the lab's dnsmasq unit or container, if any
 }
 
 func discover(ctx context.Context, lab string, rt nodeRuntime, sd *systemd.Manager) (discovered, error) {
@@ -42,12 +41,11 @@ func discover(ctx context.Context, lab string, rt nodeRuntime, sd *systemd.Manag
 		if units != nil {
 			d.units = units
 		}
-		unit := (&topology.Topology{Metadata: topology.Metadata{Name: lab}}).DHCPUnit()
-		found, err := sd.Units(ctx, unit)
+	}
+	if h := dhcpHostOf(rt, sd); h != nil {
+		name, err := h.Find(ctx, lab)
 		errs = append(errs, err)
-		if found[unit] == netboot.Description(lab) {
-			d.dhcp = unit
-		}
+		d.dhcp = name
 	}
 	bridges, err := network.LabBridges(lab)
 	errs = append(errs, err)
@@ -246,8 +244,8 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	}
 
 	log("==> DHCP")
-	if sd != nil {
-		if err := stopNetboot(ctx, sd, lab, d.dhcp); err != nil {
+	if h := dhcpHostOf(rt, sd); h != nil {
+		if err := stopNetboot(ctx, h, lab, d.dhcp); err != nil {
 			fail(err)
 		} else if d.dhcp != "" {
 			log("    dnsmasq    stopped %s", d.dhcp)

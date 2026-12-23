@@ -1,4 +1,5 @@
-// Package netboot runs one dnsmasq per lab, as a systemd transient unit,
+// Package netboot runs one dnsmasq per lab, as a systemd transient unit or
+// wherever a Runner puts it,
 // serving DHCP on the lab's DHCP networks and TFTP for network boot:
 // UEFI firmware gets iPXE, iPXE gets boot.ipxe, which boots the declared
 // kernel and initrd (or runs a custom script).
@@ -41,6 +42,10 @@ var IPXECandidates = []string{
 	"/usr/share/ipxe/x86_64/ipxe.efi", // Arch
 }
 
+// ImageIPXE is iPXE in the node image (Debian's package). The TFTP root
+// links to it, and the link only resolves in the container.
+const ImageIPXE = "/usr/lib/ipxe/snponly.efi"
+
 // Network is a lab network served by the lab's dnsmasq.
 type Network struct {
 	Name    string
@@ -68,7 +73,7 @@ type Boot struct {
 
 type Spec struct {
 	Lab      string
-	Unit     string
+	Unit     string // systemd unit, or whatever name the Runner uses
 	Dir      string // dnsmasq.conf, leases and the TFTP root
 	Networks []Network
 	Hosts    []Host
@@ -148,6 +153,7 @@ func Config(s Spec) string {
 		w("interface=%s", n.Bridge)
 	}
 	w("user=nobody")
+	w("pid-file=") // none: the default is that of the host's own dnsmasq
 	w("log-facility=-")
 	w("dhcp-authoritative")
 	w("dhcp-leasefile=%s", s.LeaseFile())
@@ -215,20 +221,22 @@ func Script(lab string, b Boot) []byte {
 	return []byte(s.String())
 }
 
-// tftpFile is a file the TFTP root must hold: copied from From, or Data.
+// tftpFile is a file the TFTP root must hold: copied from From, a symbolic
+// link to Link, or Data.
 type tftpFile struct {
 	From string
+	Link string
 	Data []byte
 }
 
 // tftpFiles lists the TFTP root's content for a spec.
-func tftpFiles(s Spec, ipxe string) map[string]tftpFile {
+func tftpFiles(s Spec, ipxe tftpFile) map[string]tftpFile {
 	files := map[string]tftpFile{}
 	b := s.Boot
 	if b == nil {
 		return files
 	}
-	files[IPXEName] = tftpFile{From: ipxe}
+	files[IPXEName] = ipxe
 	switch {
 	case b.Script != "" && !isURL(b.Script):
 		files[ScriptName] = tftpFile{From: b.Script}
@@ -267,6 +275,18 @@ func syncTFTP(root string, files map[string]tftpFile) error {
 	}
 	for name, f := range files {
 		dst := filepath.Join(root, name)
+		if f.Link != "" {
+			if old, err := os.Readlink(dst); err == nil && old == f.Link {
+				continue
+			}
+			if err := os.RemoveAll(dst); err != nil {
+				return err
+			}
+			if err := os.Symlink(f.Link, dst); err != nil {
+				return err
+			}
+			continue
+		}
 		if f.From == "" {
 			if old, err := os.ReadFile(dst); err == nil && string(old) == string(f.Data) {
 				continue
@@ -283,7 +303,7 @@ func syncTFTP(root string, files map[string]tftpFile) error {
 		if !src.Mode().IsRegular() {
 			return fmt.Errorf("netboot: %s is not a regular file", f.From)
 		}
-		if dst, err := os.Stat(dst); err == nil && dst.Size() == src.Size() && dst.ModTime().Equal(src.ModTime()) {
+		if dst, err := os.Lstat(dst); err == nil && dst.Size() == src.Size() && dst.ModTime().Equal(src.ModTime()) {
 			continue
 		}
 		data, err := os.ReadFile(f.From)
@@ -323,14 +343,52 @@ func writeAtomic(path string, data []byte, mtime time.Time) error {
 	return os.Rename(tmpPath, path)
 }
 
-// Manager runs the lab's dnsmasq through systemd.
-type Manager struct {
-	sd    *systemd.Manager
-	tools Tools
+// Runner runs a lab's dnsmasq with the spec's config file.
+type Runner interface {
+	// Running reports whether it runs the way Start would run it.
+	Running(ctx context.Context, s Spec) bool
+	// Start (re)starts it. It keeps running after bmbox exits.
+	Start(ctx context.Context, s Spec) error
+	// Diagnose says why it may not be answering, or where to look.
+	Diagnose(ctx context.Context, s Spec) string
 }
 
+// Manager runs the lab's dnsmasq.
+type Manager struct {
+	run  Runner
+	ipxe tftpFile
+}
+
+// NewManager runs the host's dnsmasq and iPXE through systemd.
 func NewManager(sd *systemd.Manager, tools Tools) *Manager {
-	return &Manager{sd: sd, tools: tools}
+	return &Manager{run: &unitRunner{sd, tools.Dnsmasq}, ipxe: tftpFile{From: tools.IPXE}}
+}
+
+// NewManagerWith runs dnsmasq through r. ipxe is the iPXE binary as that
+// dnsmasq sees it, not a path on the host.
+func NewManagerWith(r Runner, ipxe string) *Manager {
+	return &Manager{run: r, ipxe: tftpFile{Link: ipxe}}
+}
+
+type unitRunner struct {
+	sd      *systemd.Manager
+	dnsmasq string
+}
+
+func (r *unitRunner) Running(ctx context.Context, s Spec) bool {
+	return r.sd.State(ctx, s.Unit) == "active"
+}
+
+func (r *unitRunner) Start(ctx context.Context, s Spec) error {
+	return r.sd.Start(ctx, systemd.Service{
+		Unit:        s.Unit,
+		Description: Description(s.Lab),
+		Cmd:         []string{r.dnsmasq, "--keep-in-foreground", "--conf-file=" + s.ConfigFile()},
+	})
+}
+
+func (r *unitRunner) Diagnose(_ context.Context, s Spec) string {
+	return "see: journalctl -u " + s.Unit
 }
 
 type Result struct {
@@ -347,7 +405,7 @@ func (m *Manager) Ensure(ctx context.Context, s Spec) (*Result, error) {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return nil, err
 	}
-	if err := syncTFTP(s.TFTPRoot(), tftpFiles(s, m.tools.IPXE)); err != nil {
+	if err := syncTFTP(s.TFTPRoot(), tftpFiles(s, m.ipxe)); err != nil {
 		return nil, err
 	}
 	cfg := []byte(Config(s))
@@ -360,14 +418,10 @@ func (m *Manager) Ensure(ctx context.Context, s Spec) (*Result, error) {
 			return nil, err
 		}
 	}
-	if !changed && m.sd.State(ctx, s.Unit) == "active" {
+	if !changed && m.run.Running(ctx, s) {
 		return &Result{}, nil
 	}
-	if err := m.sd.Start(ctx, systemd.Service{
-		Unit:        s.Unit,
-		Description: Description(s.Lab),
-		Cmd:         []string{m.tools.Dnsmasq, "--keep-in-foreground", "--conf-file=" + s.ConfigFile()},
-	}); err != nil {
+	if err := m.run.Start(ctx, s); err != nil {
 		return nil, err
 	}
 	if err := m.waitReady(ctx, s); err != nil {
@@ -393,5 +447,5 @@ func (m *Manager) waitReady(ctx context.Context, s Spec) error {
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
-	return fmt.Errorf("dnsmasq for lab %s did not become ready (%v); see: journalctl -u %s", s.Lab, last, s.Unit)
+	return fmt.Errorf("dnsmasq for lab %s did not become ready (%v); %s", s.Lab, last, m.run.Diagnose(ctx, s))
 }

@@ -29,7 +29,7 @@ func testSpec(dir string, boot *Boot) Spec {
 func TestConfig(t *testing.T) {
 	cfg := Config(testSpec("/var/lib/bmbox/lab1", &Boot{Kernel: "/k"}))
 	for _, want := range []string{
-		"port=0\n", "bind-interfaces\n", "interface=bmb-lab1-pxe\n",
+		"port=0\n", "pid-file=\n", "bind-interfaces\n", "interface=bmb-lab1-pxe\n",
 		"dhcp-leasefile=/var/lib/bmbox/lab1/dnsmasq.leases\n",
 		"dhcp-range=set:pxe,10.20.0.2,10.20.0.254,255.255.255.0,1h\n",
 		"dhcp-host=52:54:00:aa:00:01,10.20.0.10,n1\n",
@@ -80,7 +80,7 @@ func TestSyncTFTP(t *testing.T) {
 	}
 	ipxe, kernel := write("snponly.efi", "IPXE"), write("vmlinuz", "KERNEL")
 	spec := testSpec(filepath.Dir(root), &Boot{Kernel: kernel, Initrd: "http://h/initrd"})
-	if err := syncTFTP(root, tftpFiles(spec, ipxe)); err != nil {
+	if err := syncTFTP(root, tftpFiles(spec, tftpFile{From: ipxe})); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string]string{}
@@ -101,7 +101,7 @@ func TestSyncTFTP(t *testing.T) {
 	_ = os.Chtimes(filepath.Join(root, KernelName), stamp, stamp)
 	_ = os.WriteFile(filepath.Join(root, "stale"), nil, 0o644)
 	spec.Boot = &Boot{Script: "http://h/x.ipxe"}
-	if err := syncTFTP(root, tftpFiles(spec, ipxe)); err != nil {
+	if err := syncTFTP(root, tftpFiles(spec, tftpFile{From: ipxe})); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ = os.ReadDir(root)
@@ -159,5 +159,22 @@ func TestFindTools(t *testing.T) {
 	tools, err := FindTools(dnsmasq, "", true)
 	if err != nil || tools.Dnsmasq != dnsmasq || tools.IPXE != ipxe {
 		t.Errorf("FindTools = %+v, %v", tools, err)
+	}
+}
+
+func TestSyncTFTPLink(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(root, IPXEName)
+	// A copy left by the host's iPXE is replaced, and a second run is fine.
+	if err := os.WriteFile(link, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := syncTFTP(root, map[string]tftpFile{IPXEName: {Link: ImageIPXE}}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.Readlink(link); err != nil || got != ImageIPXE {
+			t.Fatalf("link = %q, %v", got, err)
+		}
 	}
 }

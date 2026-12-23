@@ -22,7 +22,7 @@ type orphans struct {
 	volumes []string
 	bridges map[string]string // network -> bridge
 	rules   map[string]string // network -> bridge of a FORWARD rule
-	dhcp    string            // dnsmasq unit of a lab with no DHCP network left
+	dhcp    string            // dnsmasq unit or container of a lab with no DHCP network left
 }
 
 func (o orphans) empty() bool {
@@ -80,11 +80,11 @@ func findOrphans(t *topology.Topology, d discovered, poolVolumes []string) orpha
 	return o
 }
 
-// stopNetboot stops the lab's dnsmasq unit (if any) and removes its config,
+// stopNetboot stops the lab's dnsmasq (if any) and removes its config,
 // leases and TFTP root.
-func stopNetboot(ctx context.Context, sd *systemd.Manager, lab, unit string) error {
-	if unit != "" {
-		if err := sd.Stop(ctx, unit); err != nil {
+func stopNetboot(ctx context.Context, h dhcpHost, lab, name string) error {
+	if name != "" {
+		if err := h.Stop(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -135,7 +135,7 @@ func reconcile(ctx context.Context, t *topology.Topology, rt nodeRuntime, sd *sy
 	log("==> Pruning resources no longer in topology")
 	var errs []error
 	if o.dhcp != "" {
-		if err := stopNetboot(ctx, sd, lab, o.dhcp); err != nil {
+		if err := stopNetboot(ctx, dhcpHostOf(rt, sd), lab, o.dhcp); err != nil {
 			errs = append(errs, err)
 		} else {
 			log("    dhcp    %s stopped", o.dhcp)

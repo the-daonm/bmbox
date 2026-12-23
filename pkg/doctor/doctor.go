@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/the-daonm/bmbox/pkg/bmc"
+	"github.com/the-daonm/bmbox/pkg/container"
 	"github.com/the-daonm/bmbox/pkg/engine"
 	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/netboot"
@@ -51,7 +52,9 @@ func Run(ctx context.Context, opt Options) []Check {
 
 	add(checkRoot())
 	add(checkKVM())
-	add(checkLibvirt(opt.LibvirtURI))
+	engine := checkContainers(ctx)
+	add(optionalLibvirt(checkLibvirt(opt.LibvirtURI), engine))
+	add(engine)
 	add(checkSystemd(ctx))
 	add(checkFirewall())
 	add(checkRedfish(opt.Tools.SushyEmulator))
@@ -111,6 +114,33 @@ func checkLibvirt(uri string) Check {
 			Fix: "install OVMF (ovmf, edk2-ovmf): sudo bmbox setup"}
 	}
 	return Check{Name: "libvirt", Status: OK, Detail: fmt.Sprintf("libvirt %s at %s, UEFI loader %s", ver, uri, fw.Loader)}
+}
+
+// checkContainers looks for the container engine the way up does.
+func checkContainers(ctx context.Context) Check {
+	c := Check{Name: "containers", Status: Warn, Fix: "install and start Docker or Podman"}
+	const needed = " (needed by labs with runtime: container)"
+	e, err := container.Find()
+	if err != nil {
+		c.Detail = err.Error() + needed
+		return c
+	}
+	ver, err := e.Version(ctx)
+	if err != nil {
+		c.Detail = err.Error() + needed
+		return c
+	}
+	return Check{Name: "containers", Status: OK, Detail: ver + " at " + e.String()}
+}
+
+// optionalLibvirt turns a missing libvirt into a warning on a host that can
+// run labs in containers.
+func optionalLibvirt(libvirt, containers Check) Check {
+	if libvirt.Status == Fail && containers.Status == OK {
+		libvirt.Status = Warn
+		libvirt.Detail += " (needed by labs without runtime: container)"
+	}
+	return libvirt
 }
 
 func checkSystemd(ctx context.Context) Check {

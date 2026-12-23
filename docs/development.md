@@ -5,6 +5,7 @@ make build    # bin/bmbox, version from git
 make test     # unit tests
 make lint     # gofmt, go vet, staticcheck
 make e2e      # end-to-end test on a libvirt host with sudo
+make e2e-container  # the same for runtime: container, with Docker or Podman
 make dist     # tarball, .deb and .rpm in dist/
 make docs     # serve this site locally on http://127.0.0.1:8000
 ```
@@ -25,6 +26,8 @@ pkg/topology    topology.yaml schema, defaults, validation
 pkg/engine      up (with orphan detection and prune), destroy, status, boot units
 pkg/network     bridges over netlink, sysctls, FORWARD rules
 pkg/hypervisor  libvirt: firmware, storage pool, domain XML
+pkg/node        runtime: container: a node's QEMU and its Redfish BMC
+pkg/container   Docker and Podman, the node image
 pkg/bmc         Redfish and IPMI BMCs, passwords, TLS
 pkg/netboot     per-lab dnsmasq: DHCP, TFTP, iPXE
 pkg/systemd     transient and persistent units over D-Bus

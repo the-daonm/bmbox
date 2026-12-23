@@ -1,23 +1,19 @@
 #!/usr/bin/env bash
 # End-to-end test of the container runtime: BMBOX=bin/bmbox scripts/e2e-container.sh
-# Uses its own lab, "e2ec". Needs sudo, KVM, curl, python3 and Docker or Podman,
-# plus dnsmasq and iPXE for the netboot part (BMBOX_DNSMASQ / BMBOX_IPXE).
+# Uses its own lab, "e2ec". Needs sudo, KVM, curl, python3 and Docker or Podman.
 # E2E_KERNEL is the netbooted kernel (default: the host's).
 set -u -o pipefail
 BMBOX=$(realpath "${BMBOX:-bin/bmbox}")
 LAB=e2ec
 N=bmbox-$LAB-n1
 IP=172.30.91.10
-DHCP_UNIT=bmbox-$LAB-dnsmasq.service
+DHCP=bmbox-${LAB}_dnsmasq
 DHCP_DIR=/var/lib/bmbox/$LAB
 KERNEL=${E2E_KERNEL:-/boot/vmlinuz}
 [ -e "$KERNEL" ] || KERNEL=/boot/vmlinuz-linux # Arch
 ENGINE=${BMBOX_CONTAINER_ENGINE:-$(command -v docker || command -v podman)} || { echo "no docker or podman" >&2; exit 2; }
 TMP=$(mktemp -d)
-bm() {
-	sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" BMBOX_DNSMASQ="${BMBOX_DNSMASQ:-}" \
-		BMBOX_IPXE="${BMBOX_IPXE:-}" "$BMBOX" "$@"
-}
+bm() { sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" "$BMBOX" "$@"; }
 # Building the node image can outlast sudo's timeout, and a password prompt
 # in the middle of the test looks like a hang: ask now and keep it fresh.
 sudo -v || { echo "sudo is required" >&2; exit 2; }
@@ -61,7 +57,7 @@ check() {
 	fi
 }
 wait_for() { for _ in $(seq "$1"); do "${@:2}" && return 0; sleep 1; done; return 1; }
-id() { sudo "$ENGINE" inspect -f '{{.Id}}' $N 2>/dev/null; }
+id() { sudo "$ENGINE" inspect -f '{{.Id}}' "${1:-$N}" 2>/dev/null; }
 
 check "up" bm up -f "$TMP/t.yaml"
 bm credentials --lab $LAB -o json >"$TMP/creds"
@@ -88,13 +84,15 @@ check "up again changes nothing" bm up -f "$TMP/t2.yaml"
 check "same container" test "$NEW" = "$(id)"
 
 before=$fail
-T0=$(date +%s)
 check "up adds DHCP and netboot" bm up -f "$TMP/netboot.yaml"
 if [ "$fail" = "$before" ]; then
-	served() { sudo journalctl -u "$DHCP_UNIT" --since "@$T0" --no-pager | grep -q "sent $DHCP_DIR/tftp/$1 to $IP"; }
+	served() { sudo "$ENGINE" logs $DHCP 2>&1 | grep -q "sent $DHCP_DIR/tftp/$1 to $IP"; }
 	leased() { bm status --lab $LAB | grep -qE "^n1 +running +$IP "; }
 	bootdev() { rf "$URL" | python3 -c 'import json,sys; b=json.load(sys.stdin)["Boot"]; sys.exit(b["BootSourceOverrideEnabled"] != sys.argv[1])' "$1"; }
-	check "dnsmasq is active" systemctl is-active "$DHCP_UNIT"
+	check "dnsmasq runs in a container (status)" bash -c "sudo '$BMBOX' status --lab $LAB | grep -q '^DHCP: active ($DHCP)'"
+	DHCP_ID=$(id $DHCP)
+	check "up again changes nothing" bm up -f "$TMP/netboot.yaml"
+	check "same dnsmasq container" test "$DHCP_ID" = "$(id $DHCP)"
 	check "one-time PXE boot is accepted" rf -X PATCH -d '{"Boot":{"BootSourceOverrideTarget":"Pxe","BootSourceOverrideEnabled":"Once"}}' "$URL"
 	check "power on to netboot" reset On
 	check "the node gets its fixed address (status)" wait_for 60 leased
@@ -107,6 +105,6 @@ fi
 
 check "destroy" bm destroy --lab $LAB
 check "no container, disk or bridge left" bash -c "! sudo $ENGINE inspect $N && ! sudo test -e /var/lib/bmbox/disks/$LAB && ! ip link show bmb-$LAB-pxe"
-check "dnsmasq stopped and its data removed" bash -c "! systemctl is-active --quiet $DHCP_UNIT && ! sudo test -e $DHCP_DIR"
+check "dnsmasq stopped and its data removed" bash -c "! sudo $ENGINE inspect $DHCP && ! sudo test -e $DHCP_DIR"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
