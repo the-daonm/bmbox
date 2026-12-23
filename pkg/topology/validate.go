@@ -271,6 +271,11 @@ func (t *Topology) validateNetboot(v *validator) {
 	}
 }
 
+type bmcBinding struct {
+	address netip.Addr
+	node    string
+}
+
 func (t *Topology) validateNodes(v *validator) {
 	if len(t.Spec.Nodes) == 0 {
 		v.addf("spec.nodes", "at least one node is required")
@@ -278,7 +283,7 @@ func (t *Topology) validateNodes(v *validator) {
 	names := map[string]bool{}
 	macs := map[string]string{}
 	ips := map[netip.Addr]string{}
-	bmcPorts := map[int]string{}
+	bmcPorts := map[int][]bmcBinding{}
 
 	for i, n := range t.Spec.Nodes {
 		path := fmt.Sprintf("spec.nodes[%d]", i)
@@ -377,10 +382,16 @@ func (t *Topology) validateNodes(v *validator) {
 				v.addf(path+".bmc.port", "%d is not a valid port", b.Port)
 			}
 			if b.Port != 0 {
-				if other, ok := bmcPorts[b.Port]; ok {
-					v.addf(path+".bmc.port", "port %d already used by node %q", b.Port, other)
+				addr, err := netip.ParseAddr(b.Address)
+				if err == nil {
+					for _, other := range bmcPorts[b.Port] {
+						if other.address == addr || other.address.IsUnspecified() || addr.IsUnspecified() {
+							v.addf(path+".bmc.port", "port %d on address %s conflicts with node %q", b.Port, addr, other.node)
+							break
+						}
+					}
+					bmcPorts[b.Port] = append(bmcPorts[b.Port], bmcBinding{address: addr, node: n.Name})
 				}
-				bmcPorts[b.Port] = n.Name
 			}
 		}
 	}

@@ -245,20 +245,31 @@ func (w *Workspace) WriteSecret(path string, data []byte) error {
 }
 
 func (w *Workspace) write(path string, data []byte, mode os.FileMode) error {
-	if err := w.mkdir(filepath.Dir(path)); err != nil {
+	dir := filepath.Dir(path)
+	if err := w.mkdir(dir); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
 		return err
 	}
-	if err := w.chown(tmp); err != nil {
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := w.chown(tmpPath); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
 }
 
 // StateVersion is the format of state.json written by this bmbox. Files
@@ -442,20 +453,36 @@ func (w *Workspace) toolsPath() string { return filepath.Join(w.Root, "tools.jso
 
 // LoadTools returns the remembered tool paths, from the legacy workspace
 // if Root has none yet.
-func (w *Workspace) LoadTools() Tools {
+func (w *Workspace) LoadTools() (Tools, error) {
 	var t Tools
-	b, err := os.ReadFile(w.toolsPath())
+	path := w.toolsPath()
+	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) && w.legacy != "" {
-		b, err = os.ReadFile(filepath.Join(w.legacy, "tools.json"))
+		path = filepath.Join(w.legacy, "tools.json")
+		b, err = os.ReadFile(path)
 	}
-	if err == nil {
-		_ = json.Unmarshal(b, &t)
+	if os.IsNotExist(err) {
+		return t, nil
 	}
-	return t
+	if err != nil {
+		return t, fmt.Errorf("read remembered tool paths %s: %w", path, err)
+	}
+	var parsed *Tools
+	if err := json.Unmarshal(b, &parsed); err != nil {
+		return t, fmt.Errorf("parse remembered tool paths %s: %w", path, err)
+	}
+	if parsed == nil {
+		return t, fmt.Errorf("parse remembered tool paths %s: expected a JSON object", path)
+	}
+	return *parsed, nil
 }
 
 func (w *Workspace) SaveTools(t Tools) error {
-	if t == w.LoadTools() && exists(w.toolsPath()) {
+	known, err := w.LoadTools()
+	if err != nil {
+		return err
+	}
+	if t == known && exists(w.toolsPath()) {
 		return nil
 	}
 	b, err := json.MarshalIndent(t, "", "  ")

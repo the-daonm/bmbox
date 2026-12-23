@@ -145,18 +145,58 @@ func (f *Firewall) Remove(match func(owner string) bool) ([]string, error) {
 // removeChain drops the jump and the (empty) chain, if present.
 func (f *Firewall) removeChain(bin string) error {
 	for {
-		if _, err := f.run(bin, "-C", "FORWARD", "-j", ForwardChain); err != nil {
+		if _, err := f.run(bin, "-C", "FORWARD", "-j", ForwardChain); err == nil {
+			if _, err := f.run(bin, "-D", "FORWARD", "-j", ForwardChain); err != nil {
+				return err
+			}
+			continue
+		} else {
+			out, listErr := f.run(bin, "-S", "FORWARD")
+			if listErr != nil {
+				return errors.Join(err, fmt.Errorf("list FORWARD rules: %w", listErr))
+			}
+			if hasJump(out, ForwardChain) {
+				return err
+			}
 			break
-		}
-		if _, err := f.run(bin, "-D", "FORWARD", "-j", ForwardChain); err != nil {
-			return err
 		}
 	}
 	if _, err := f.run(bin, "-S", ForwardChain); err != nil {
-		return nil // no chain
+		absent, checkErr := chainAbsent(bin, ForwardChain, err, f.run)
+		if checkErr != nil {
+			return checkErr
+		}
+		if absent {
+			return nil
+		}
+		return err
 	}
 	_, err := f.run(bin, "-X", ForwardChain)
 	return err
+}
+
+func hasJump(output, target string) bool {
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 4 && fields[0] == "-A" && fields[1] == "FORWARD" && fields[2] == "-j" && fields[3] == target {
+			return true
+		}
+	}
+	return false
+}
+
+func chainAbsent(bin, chain string, cause error, run func(string, ...string) (string, error)) (bool, error) {
+	all, err := run(bin, "-S")
+	if err != nil {
+		return false, errors.Join(cause, fmt.Errorf("list firewall chains: %w", err))
+	}
+	for _, line := range strings.Split(all, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "-N" && fields[1] == chain {
+			return false, cause
+		}
+	}
+	return true, nil
 }
 
 type fwRule struct {
@@ -170,7 +210,14 @@ type fwRule struct {
 func (f *Firewall) rules(bin string) ([]fwRule, error) {
 	out, err := f.run(bin, "-S", ForwardChain)
 	if err != nil {
-		return nil, nil
+		absent, checkErr := chainAbsent(bin, ForwardChain, err, f.run)
+		if checkErr != nil {
+			return nil, checkErr
+		}
+		if absent {
+			return nil, nil
+		}
+		return nil, err
 	}
 	var rules []fwRule
 	for _, line := range strings.Split(out, "\n") {

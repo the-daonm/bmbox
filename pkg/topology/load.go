@@ -55,6 +55,12 @@ func Parse(data []byte) (*Topology, error) {
 		}
 		return nil, fmt.Errorf("parse topology: %w", err)
 	}
+	var extra any
+	if err := dec.Decode(&extra); err == nil {
+		return nil, fmt.Errorf("parse topology: multiple YAML documents are not supported")
+	} else if !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("parse topology: %w", err)
+	}
 	t.ApplyDefaults()
 	if err := t.Validate(); err != nil {
 		return nil, err

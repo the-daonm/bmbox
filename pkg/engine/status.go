@@ -62,11 +62,10 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 		if sd != nil {
 			out.DHCPState = sd.State(ctx, st.DHCP.Unit)
 		}
-		ls, _ := netboot.ReadLeases(st.DHCP.LeaseFile)
-		for _, l := range ls {
-			if l.Expiry.Unix() == 0 || l.Expiry.After(time.Now()) {
-				leases[l.MAC] = l.IP
-			}
+		var err error
+		leases, err = readLeaseAddresses(st.DHCP.LeaseFile, time.Now())
+		if err != nil {
+			return out, err
 		}
 	}
 
@@ -87,4 +86,18 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 		out.Nodes = append(out.Nodes, ns)
 	}
 	return out, nil
+}
+
+func readLeaseAddresses(path string, now time.Time) (map[string]string, error) {
+	leases := map[string]string{}
+	ls, err := netboot.ReadLeases(path)
+	if err != nil {
+		return nil, fmt.Errorf("read DHCP leases %s: %w", path, err)
+	}
+	for _, l := range ls {
+		if l.Expiry.Unix() == 0 || l.Expiry.After(now) {
+			leases[l.MAC] = l.IP
+		}
+	}
+	return leases, nil
 }
