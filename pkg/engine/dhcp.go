@@ -114,7 +114,7 @@ func dnsmasqSpec(s netboot.Spec, image string) container.Spec {
 		Name: s.Unit, Image: image, Writable: []string{s.Dir},
 		// To bind ports 67 and 69, answer hosts that have no address yet,
 		// and then drop root.
-		Caps:   []string{"NET_BIND_SERVICE", "NET_RAW", "SETUID", "SETGID", "CHOWN"},
+		Caps:   []string{"NET_BIND_SERVICE", "NET_RAW", "SETUID", "SETGID"},
 		Cmd:    []string{"dnsmasq", "--keep-in-foreground", "--conf-file=" + s.ConfigFile()},
 		Labels: map[string]string{container.LabelLab: s.Lab, container.LabelRole: roleDnsmasq},
 	}
