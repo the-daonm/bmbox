@@ -24,13 +24,14 @@ must keep working until it is removed.
 | CI against real clients: `ipmitool` and Ironic's `sushy` | done |
 | CI against a whole stack: Ironic installing an OS (`scripts/e2e-ironic.sh`) | done |
 | Podman in CI | done |
-| Published and signed images | next |
+| Signed node image published with releases (`release.yml`) | done, first published by the next tag |
 | Redfish virtual media, IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 
 Rules for the container runtime:
 - Nothing new on the host: what a lab needs goes in the image
-  (`pkg/container/Dockerfile`), which is tagged with that file's digest.
+  (`pkg/container/Dockerfile`), which is tagged with a digest of that file
+  and of the published image a release pins.
 - Never `--privileged`: drop all capabilities and add back only what is used.
 - Only touch containers that carry bmbox's labels for the lab, never by name
   alone. The host may run Kolla or other containers.
