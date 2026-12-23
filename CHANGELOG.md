@@ -19,6 +19,7 @@ versions may change behaviour.
 ### Changed
 - Expanded contributor onboarding and BMC documentation with fork/PR steps,
   safer credential examples, and network exposure guidance.
+- IPMI user names longer than the 16 characters IPMI allows are refused.
 
 ### Fixed
 - The lab's dnsmasq no longer overwrites the PID file of the host's own

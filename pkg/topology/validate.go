@@ -25,6 +25,7 @@ const (
 	minMTU, maxMTU = 68, 65535
 	// maxIPMIPassword is what IPMI 2.0 carries (bmc.MaxIPMIPassword).
 	maxIPMIPassword = 20
+	maxIPMIUsername = 16
 )
 
 // ValidationError collects every problem found in a topology so the user can
@@ -374,6 +375,9 @@ func (t *Topology) validateNodes(v *validator) {
 			}
 			if b.Type == BMCIPMI && b.UseTLS() {
 				v.addf(path+".bmc.tls", "is for Redfish BMCs only (IPMI has no TLS)")
+			}
+			if b.Type == BMCIPMI && len(b.Username) > maxIPMIUsername {
+				v.addf(path+".bmc.username", "is longer than the %d characters IPMI allows", maxIPMIUsername)
 			}
 			if b.Type == BMCIPMI && len(b.Password) > maxIPMIPassword {
 				v.addf(path+".bmc.password", "is longer than the %d characters IPMI allows", maxIPMIPassword)
