@@ -44,8 +44,13 @@ jobs:
           sudo journalctl -u 'bmbox-*' --no-pager -n 300 || true
           sudo tail -n 50 /var/log/libvirt/qemu/*.log || true
 
-  # Without `bmbox setup`: this runtime must work with only KVM and Docker.
+  # Without `bmbox setup`: this runtime must work with only KVM and
+  # Docker or Podman.
   e2e-container:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -57,4 +62,6 @@ jobs:
       - name: ipmitool, as a client for the test
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool
       - name: End-to-end test (container runtime)
-        run: BMBOX=bin/bmbox scripts/e2e-container.sh
+        run: |
+          ${{ matrix.engine }} --version
+          BMBOX=bin/bmbox BMBOX_CONTAINER_ENGINE=${{ matrix.engine }} scripts/e2e-container.sh
