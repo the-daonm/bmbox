@@ -1,6 +1,6 @@
 // Package node is what runs inside a node's container: it stays up like a
-// server on standby power, serves the node's Redfish BMC, and starts and
-// stops the node's QEMU. It needs neither libvirt nor sushy-tools.
+// server on standby power, serves the node's BMC, and starts and
+// stops the node's QEMU. It needs neither libvirt nor OpenStack's BMC emulators.
 package node
 
 import (
@@ -53,9 +53,16 @@ type NIC struct {
 	MTU    int    `json:"mtu"`
 }
 
-// BMCConfig is the node's Redfish service. The password and certificate are
+// BMC protocols, as in the topology.
+const (
+	BMCRedfish = "redfish"
+	BMCIPMI    = "ipmi"
+)
+
+// BMCConfig is the node's Redfish or IPMI service. The password and certificate are
 // files read when they are used, so they can change while the node runs.
 type BMCConfig struct {
+	Type         string `json:"type"`
 	Address      string `json:"address"`
 	Port         int    `json:"port"`
 	Username     string `json:"username"`

@@ -25,6 +25,7 @@ const (
 	minMTU, maxMTU = 68, 65535
 	// maxIPMIPassword is what IPMI 2.0 carries (bmc.MaxIPMIPassword).
 	maxIPMIPassword = 20
+	maxIPMIUsername = 16
 )
 
 // ValidationError collects every problem found in a topology so the user can
@@ -142,11 +143,6 @@ func (t *Topology) validateRuntime(v *validator) {
 		}
 		if strings.HasPrefix(s.Image, "-") || strings.ContainsAny(s.Image, " \t\n") {
 			v.addf("spec.image", "%q is not an image name", s.Image)
-		}
-		for i, n := range s.Nodes {
-			if n.BMC != nil && n.BMC.Type == BMCIPMI {
-				v.addf(fmt.Sprintf("spec.nodes[%d].bmc.type", i), "ipmi is not available with runtime %s yet, use %s", RuntimeContainer, BMCRedfish)
-			}
 		}
 	default:
 		v.addf("spec.runtime", "unknown runtime %q (want %q or %q)", s.Runtime, RuntimeLibvirt, RuntimeContainer)
@@ -374,6 +370,9 @@ func (t *Topology) validateNodes(v *validator) {
 			}
 			if b.Type == BMCIPMI && b.UseTLS() {
 				v.addf(path+".bmc.tls", "is for Redfish BMCs only (IPMI has no TLS)")
+			}
+			if b.Type == BMCIPMI && len(b.Username) > maxIPMIUsername {
+				v.addf(path+".bmc.username", "is longer than the %d characters IPMI allows", maxIPMIUsername)
 			}
 			if b.Type == BMCIPMI && len(b.Password) > maxIPMIPassword {
 				v.addf(path+".bmc.password", "is longer than the %d characters IPMI allows", maxIPMIPassword)

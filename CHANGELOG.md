@@ -9,16 +9,17 @@ versions may change behaviour.
 
 ### Added
 - `spec.runtime: container` (experimental): each node is a Docker or Podman
-  container with its own QEMU and a Redfish BMC built into bmbox, without
-  libvirt or sushy-tools. The lab's dnsmasq runs in a container too, with
-  iPXE from the node image, so the host needs only KVM, systemd and a
-  container engine. IPMI BMCs still need the default, `libvirt`.
+  container with its own QEMU and a Redfish or IPMI BMC built into bmbox,
+  without libvirt, sushy-tools or virtualbmc. The lab's dnsmasq runs in a
+  container too, with iPXE from the node image, so the host needs only KVM,
+  systemd and a container engine.
 - `bmbox doctor` checks for Docker or Podman, and only warns about a missing
   libvirt when labs can run in containers.
 
 ### Changed
 - Expanded contributor onboarding and BMC documentation with fork/PR steps,
   safer credential examples, and network exposure guidance.
+- IPMI user names longer than the 16 characters IPMI allows are refused.
 
 ### Fixed
 - The lab's dnsmasq no longer overwrites the PID file of the host's own

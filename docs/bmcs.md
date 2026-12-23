@@ -1,7 +1,8 @@
 # BMCs
 
 Each node with a `bmc` gets its own emulated BMC, running as the systemd
-unit `bmbox-<lab>-<node>-bmc.service`:
+unit `bmbox-<lab>-<node>-bmc.service`. With `runtime: container` bmbox itself
+is the BMC, in the node's container:
 
 - **Redfish** (sushy-tools) only exposes its own node. It is served over
   HTTPS with a certificate from bmbox's CA. Trust
@@ -12,12 +13,15 @@ unit `bmbox-<lab>-<node>-bmc.service`:
   clients' existing trust. Restore the matching certificate and key from a
   backup before retrying.
 - **IPMI** (virtualbmc) speaks IPMI 2.0 (`lanplus`), has no TLS, and limits
-  passwords to 20 characters.
+  passwords to 20 characters. With `runtime: container` it controls power
+  and the boot device; Serial over LAN and sensors are not available, use
+  `bmbox console` for the console.
 
 BMCs listen on `127.0.0.1` unless `address` says otherwise. Binding to a
 non-loopback address makes its power controls reachable from networks that
 can access that address; restrict access with your network firewall. Do not
-use plain HTTP or IPMI on an untrusted network.
+use plain HTTP or IPMI on an untrusted network: by design, IPMI gives anyone
+who knows the username a hash to guess the password from.
 
 ## Find the endpoint and password
 

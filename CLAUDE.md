@@ -20,10 +20,10 @@ must keep working until it is removed.
 | Node container, image, disks, console (`pkg/node`, `pkg/container`) | done |
 | Built-in Redfish: power, boot device, TLS (`pkg/node/redfish.go`) | done |
 | dnsmasq and iPXE from the node image (`pkg/engine/dhcp.go`) | done |
-| Built-in IPMI over `lanplus`: power and boot device | next |
-| CI against real clients: `ipmitool`, Ironic's `sushy`, Metal3 or Tinkerbell | to do |
+| Built-in IPMI over `lanplus`: power and boot device (`pkg/node/ipmi.go`) | done |
+| CI against real clients: `ipmitool` (done), Ironic's `sushy`, Metal3 or Tinkerbell | next |
 | Podman in CI, published and signed images | to do |
-| Redfish virtual media | later |
+| Redfish virtual media, IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 
 Rules for the container runtime:

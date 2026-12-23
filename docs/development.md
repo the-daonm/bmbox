@@ -26,7 +26,7 @@ pkg/topology    topology.yaml schema, defaults, validation
 pkg/engine      up (with orphan detection and prune), destroy, status, boot units
 pkg/network     bridges over netlink, sysctls, FORWARD rules
 pkg/hypervisor  libvirt: firmware, storage pool, domain XML
-pkg/node        runtime: container: a node's QEMU and its Redfish BMC
+pkg/node        runtime: container: a node's QEMU and its Redfish or IPMI BMC
 pkg/container   Docker and Podman, the node image
 pkg/bmc         Redfish and IPMI BMCs, passwords, TLS
 pkg/netboot     per-lab dnsmasq: DHCP, TFTP, iPXE

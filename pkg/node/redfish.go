@@ -20,13 +20,19 @@ type Redfish struct {
 }
 
 func NewRedfish(m *Machine, b BMCConfig) *Redfish {
-	return &Redfish{m: m, username: b.Username, password: func() (string, error) {
-		data, err := os.ReadFile(b.PasswordFile)
+	return &Redfish{m: m, username: b.Username, password: passwordFrom(b.PasswordFile)}
+}
+
+// passwordFrom reads the BMC password when it is needed, so a changed one
+// applies at once. An empty file is an error, not an empty password.
+func passwordFrom(file string) func() (string, error) {
+	return func() (string, error) {
+		data, err := os.ReadFile(file)
 		if pw := strings.TrimRight(string(data), "\r\n"); err != nil || pw != "" {
 			return pw, err
 		}
 		return "", errors.New("the BMC password file is empty")
-	}}
+	}
 }
 
 type object = map[string]any
@@ -294,7 +300,7 @@ func (r *Redfish) patchSystem(w http.ResponseWriter, req *http.Request) {
 	if o.Device == "" {
 		o.Mode = OverrideDisabled // nothing to override with
 	}
-	if (o.Device == BootNetwork && len(r.m.cfg.NICs) == 0) || (o.Device == BootDisk && len(r.m.cfg.Disks) == 0) {
+	if o.Device != "" && !r.m.HasBootDevice(o.Device) {
 		fail(w, http.StatusBadRequest, "the node has no such boot device")
 		return
 	}

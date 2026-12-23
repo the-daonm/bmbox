@@ -54,5 +54,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make build
+      - name: ipmitool, as a client for the test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool
       - name: End-to-end test (container runtime)
         run: BMBOX=bin/bmbox scripts/e2e-container.sh
