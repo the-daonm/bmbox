@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,6 +20,8 @@ type Redfish struct {
 	username string
 	password func() (string, error)
 	sessions redfishSessions
+	// skipVerify: do not check the certificate of a virtual media server.
+	skipVerify atomic.Bool
 }
 
 func NewRedfish(m *Machine, b BMCConfig) *Redfish {
@@ -130,6 +133,9 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case enclosure:
 		r.get(w, req, r.chassisDoc())
 	default:
+		if r.media(w, req, path) {
+			return
+		}
 		if id, ok := strings.CutPrefix(path, sessions+"/"); ok {
 			r.session(w, req, id)
 			return
@@ -208,7 +214,7 @@ func (r *Redfish) powerState() string {
 }
 
 // Redfish names of the boot devices.
-var bootTargets = map[string]string{"Pxe": BootNetwork, "Hdd": BootDisk}
+var bootTargets = map[string]string{"Pxe": BootNetwork, "Hdd": BootDisk, "Cd": BootCD}
 
 var resetTypes = []string{"On", "ForceOn", "ForceOff", "GracefulShutdown", "GracefulRestart",
 	"ForceRestart", "PowerCycle", "PushPowerButton", "Nmi"}
@@ -221,6 +227,10 @@ func (r *Redfish) systemDoc() object {
 			target = name
 		}
 	}
+	targets := []string{"None", "Pxe", "Hdd"}
+	if r.m.HasBootDevice(BootCD) {
+		targets = append(targets, "Cd")
+	}
 	sys := r.system()
 	return object{
 		"@odata.id": sys, "@odata.type": "#ComputerSystem.v1_10_0.ComputerSystem",
@@ -232,7 +242,7 @@ func (r *Redfish) systemDoc() object {
 		"Boot": object{
 			"BootSourceOverrideEnabled":                        o.Mode,
 			"BootSourceOverrideTarget":                         target,
-			"BootSourceOverrideTarget@Redfish.AllowableValues": []string{"None", "Pxe", "Hdd"},
+			"BootSourceOverrideTarget@Redfish.AllowableValues": targets,
 			"BootSourceOverrideMode":                           "UEFI",
 			"BootSourceOverrideMode@Redfish.AllowableValues":   []string{"UEFI"},
 		},
@@ -250,12 +260,16 @@ func (r *Redfish) systemDoc() object {
 }
 
 func (r *Redfish) managerDoc() object {
-	return object{
+	doc := object{
 		"@odata.id": manager, "@odata.type": "#Manager.v1_5_0.Manager",
 		"Id": "BMC", "Name": r.m.cfg.Node + " BMC", "ManagerType": "BMC", "PowerState": "On",
 		"Status": object{"State": "Enabled", "Health": "OK"},
 		"Links":  object{"ManagerForServers": []object{link(r.system())}, "ManagerForChassis": []object{link(enclosure)}},
 	}
+	if r.m.cfg.Media != "" {
+		doc["VirtualMedia"] = link(virtualMedia)
+	}
+	return doc
 }
 
 func (r *Redfish) chassisDoc() object {
@@ -337,7 +351,7 @@ func (r *Redfish) patchSystem(w http.ResponseWriter, req *http.Request) {
 		case *b.Target == "None":
 			o = Override{Mode: OverrideDisabled}
 		case !ok:
-			fail(w, http.StatusBadRequest, "BootSourceOverrideTarget must be None, Pxe or Hdd")
+			fail(w, http.StatusBadRequest, "BootSourceOverrideTarget must be None, Pxe, Hdd or Cd")
 			return
 		default:
 			o.Device = dev
@@ -371,10 +385,18 @@ func (r *Redfish) patchSystem(w http.ResponseWriter, req *http.Request) {
 	reply(w, http.StatusOK, r.systemDoc())
 }
 
-func (r *Redfish) reset(w http.ResponseWriter, req *http.Request) {
+// post refuses other methods on an action.
+func post(w http.ResponseWriter, req *http.Request) bool {
 	if req.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		fail(w, http.StatusMethodNotAllowed, "use POST")
+		return false
+	}
+	return true
+}
+
+func (r *Redfish) reset(w http.ResponseWriter, req *http.Request) {
+	if !post(w, req) {
 		return
 	}
 	var body struct{ ResetType string }

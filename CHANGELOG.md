@@ -14,7 +14,8 @@ versions may change behaviour.
   container too, with iPXE from the node image, so the host needs only KVM,
   systemd and a container engine. Its Redfish BMC also takes session logins
   and lists processors and disks, for Tinkerbell and for Ironic's hardware
-  inspection. `BMBOX_CONTAINER_ENGINE` picks Docker or Podman when a lab is
+  inspection, and has a virtual CD drive that boots ISO images by URL
+  (virtual media). `BMBOX_CONTAINER_ENGINE` picks Docker or Podman when a lab is
   created, and later commands use the same one. Releases pull a signed node
   image from `ghcr.io/the-daonm/bmbox-node`, pinned by digest, and build it
   when they cannot.

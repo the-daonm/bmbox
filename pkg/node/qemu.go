@@ -29,6 +29,9 @@ func findFirmware() (code, vars string, err error) {
 	return "", "", errors.New("no UEFI (OVMF) firmware in the node image")
 }
 
+// cdDevice is the QEMU name of the CD drive.
+const cdDevice = "cd0"
+
 // bootDevice is a QEMU device with its place in the boot order.
 type bootDevice struct {
 	id    string
@@ -44,6 +47,9 @@ func bootDevices(c Config, order []string) []bootDevice {
 		switch {
 		case dev == BootNetwork && len(c.NICs) > 0:
 			idx["net0"] = next
+			next++
+		case dev == BootCD && c.Media != "":
+			idx[cdDevice] = next
 			next++
 		case dev == BootDisk:
 			for i := range c.Disks {
@@ -66,12 +72,15 @@ func bootDevices(c Config, order []string) []bootDevice {
 	for i := range c.NICs {
 		add(fmt.Sprintf("net%d", i))
 	}
+	if c.Media != "" {
+		add(cdDevice)
+	}
 	return out
 }
 
 // qemuArgs renders the machine: q35 with OVMF, virtio disks and NICs and a
 // serial console. NIC i uses the tap passed as descriptor 3+i.
-func qemuArgs(c Config, loader, qmpSocket string, order []string, vhost bool) []string {
+func qemuArgs(c Config, loader, qmpSocket string, order []string, vhost, media bool) []string {
 	index := map[string]string{}
 	for _, d := range bootDevices(c, order) {
 		if d.index > 0 {
@@ -113,6 +122,13 @@ func qemuArgs(c Config, loader, qmpSocket string, order []string, vhost bool) []
 		// image has.
 		args = append(args, "-netdev", netdev,
 			"-device", fmt.Sprintf("virtio-net-pci,id=%s,netdev=tap-%s,mac=%s,romfile=%s", id, id, n.MAC, index[id]))
+	}
+	if c.Media != "" {
+		drive := "if=none,id=cdrom,media=cdrom,readonly=on"
+		if media {
+			drive += ",format=raw,file=" + escape(c.Media)
+		}
+		args = append(args, "-drive", drive, "-device", "ide-cd,bus=ide.0,id="+cdDevice+",drive=cdrom"+index[cdDevice])
 	}
 	return args
 }
