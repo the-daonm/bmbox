@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- Topologies may reuse an explicit BMC port on distinct bind addresses while
+  still rejecting duplicate or wildcard-conflicting listeners.
 - Topology parsing now rejects extra YAML documents instead of silently
   ignoring them.
 - Firewall rule discovery and cleanup now report inspection errors instead
