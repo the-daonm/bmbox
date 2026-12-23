@@ -136,12 +136,15 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return nil, err
 	}
 	defer unlock()
-	if err := ws.SaveTopology(lab, raw); err != nil {
-		return nil, fmt.Errorf("save topology: %w", err)
-	}
 
 	st = &workspace.LabState{Lab: lab, Libvirt: opt.LibvirtURI}
-	prev, _ := ws.LoadState(lab)
+	prev, err := loadPreviousState(ws, lab)
+	if err != nil {
+		return st, err
+	}
+	if err := ws.SaveTopology(lab, raw); err != nil {
+		return st, fmt.Errorf("save topology: %w", err)
+	}
 	if prev != nil {
 		// Keep the original values of sysctls we changed on a previous run.
 		st.Sysctls = prev.Sysctls
@@ -206,9 +209,9 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 			return st, fmt.Errorf("network %s: %w", n.Name, err)
 		}
 		ns := workspace.NetworkState{Name: n.Name, Bridge: res.Name, Created: res.Created, External: res.External, Address: res.Address}
-		if prev := prevNetwork(ws, lab, n.Name); prev != nil {
-			ns.Created = ns.Created || prev.Created
-			ns.Sysctls = prev.Sysctls
+		if previous := prevNetwork(prev, n.Name); previous != nil {
+			ns.Created = ns.Created || previous.Created
+			ns.Sysctls = previous.Sysctls
 		}
 		ns.Sysctls = mergeSysctls(ns.Sysctls, res.Sysctls)
 		st.Networks = append(st.Networks, ns)
@@ -573,8 +576,15 @@ func mergePrevious(st, prev *workspace.LabState) {
 	}
 }
 
-func prevNetwork(ws *workspace.Workspace, lab, name string) *workspace.NetworkState {
-	prev, _ := ws.LoadState(lab)
+func loadPreviousState(ws *workspace.Workspace, lab string) (*workspace.LabState, error) {
+	prev, err := ws.LoadState(lab)
+	if err != nil {
+		return nil, fmt.Errorf("load previous state: %w", err)
+	}
+	return prev, nil
+}
+
+func prevNetwork(prev *workspace.LabState, name string) *workspace.NetworkState {
 	if prev == nil {
 		return nil
 	}

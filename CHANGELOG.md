@@ -14,6 +14,26 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- `bmbox up` now reports corrupt or incompatible previous lab state instead
+  of silently replacing it and losing recovery history.
+- `bmbox destroy` no longer restores shared sysctls when another lab's state
+  cannot be read, preventing an unsafe restore decision.
+- Destroy plans now preserve stale network bridges while applying the current
+  topology's external/bridge settings, so renamed or converted networks are cleaned safely.
+- `bmbox status` now reports DHCP lease-file read errors instead of silently
+  showing nodes with no IP address.
+- Topologies may reuse an explicit BMC port on distinct bind addresses while
+  still rejecting duplicate or wildcard-conflicting listeners.
+- Topology parsing now rejects extra YAML documents instead of silently
+  ignoring them.
+- Firewall rule discovery and cleanup now report inspection errors instead
+  of treating inaccessible rules as an empty chain.
+- `bmbox setup`, `up`, and `doctor` now report malformed or unreadable
+  remembered tool paths instead of silently treating them as empty.
+- `bmbox up` no longer silently replaces unreadable BMC passwords or a
+  damaged/incomplete Redfish CA identity.
+- Workspace, netboot and systemd atomic writes now use unique temporary files,
+  preventing concurrent writes from corrupting or racing to rename shared temp files.
 
 ## [0.1.0] - 2026-10-26
 

@@ -7,7 +7,10 @@ unit `bmbox-<lab>-<node>-bmc.service`:
   HTTPS with a certificate from bmbox's CA. Trust
   `/var/lib/bmbox/ca/ca.crt` (one CA per host, for every lab), or set
   `tls: false` for plain HTTP. `up` reissues certificates before they
-  expire.
+  expire. If the stored CA certificate or key is damaged or missing, `up`
+  stops with an error instead of silently creating a new CA and invalidating
+  clients' existing trust. Restore the matching certificate and key from a
+  backup before retrying.
 - **IPMI** (virtualbmc) speaks IPMI 2.0 (`lanplus`), has no TLS, and limits
   passwords to 20 characters.
 
@@ -75,3 +78,6 @@ The password is stored in the workspace with mode `0600` (root-only in the
 default system workspace), so later runs, including boot-time runs, can
 reuse it when the environment variable is not set. To change it, provide the
 new value and run `up` again. IPMI passwords must be 20 characters or fewer.
+
+An unreadable or empty stored password is reported instead of silently
+generating a replacement; provide a new password explicitly to recover.
