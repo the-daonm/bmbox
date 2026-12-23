@@ -120,7 +120,7 @@ func checkLibvirt(uri string) Check {
 func checkContainers(ctx context.Context) Check {
 	c := Check{Name: "containers", Status: Warn, Fix: "install and start Docker or Podman"}
 	const needed = " (needed by labs with runtime: container)"
-	e, err := container.Find()
+	e, err := container.Find("")
 	if err != nil {
 		c.Detail = err.Error() + needed
 		return c

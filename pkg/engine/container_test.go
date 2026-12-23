@@ -11,6 +11,7 @@ import (
 	"github.com/the-daonm/bmbox/pkg/container"
 	"github.com/the-daonm/bmbox/pkg/node"
 	"github.com/the-daonm/bmbox/pkg/topology"
+	"github.com/the-daonm/bmbox/pkg/workspace"
 )
 
 func TestNodeConfigForContainers(t *testing.T) {
@@ -102,5 +103,45 @@ spec:
 	}
 	if c.Labels[container.LabelConfig] == dnsmasqSpec(s, "other").Labels[container.LabelConfig] {
 		t.Error("another image must replace the container")
+	}
+}
+
+func TestLabKeepsItsContainerEngine(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"docker", "podman"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv(container.EnvEngine, "")
+	docker, podman := filepath.Join(dir, "docker"), filepath.Join(dir, "podman")
+	st := &workspace.LabState{Lab: "a", ContainerEngine: podman}
+	for _, c := range []struct {
+		st        *workspace.LabState
+		env, want string
+		refused   bool
+	}{
+		{nil, "", docker, false},
+		{nil, "podman", podman, false},
+		{&workspace.LabState{}, "", docker, false}, // from before it was recorded
+		{st, "", podman, false},
+		{st, "podman", podman, false},
+		{st, "docker", podman, true},
+	} {
+		t.Setenv(container.EnvEngine, c.env)
+		e, err := container.Find(engineOf(c.st))
+		if err != nil || e.String() != c.want {
+			t.Errorf("%+v env %q: engine %v, %v, want %s", c.st, c.env, e, err, c.want)
+		}
+		if err := checkEngine(c.st); (err != nil) != c.refused {
+			t.Errorf("%+v env %q: checkEngine = %v", c.st, c.env, err)
+		}
+	}
+
+	next := &workspace.LabState{}
+	mergePrevious(next, st)
+	if next.ContainerEngine != podman {
+		t.Error("an up that fails early must not forget the engine")
 	}
 }

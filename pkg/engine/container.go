@@ -33,8 +33,10 @@ func ControlSocket(lab, node string) string {
 	return filepath.Join(SerialRoot, lab, node+".ctl.sock")
 }
 
-func connectContainers(ctx context.Context) (nodeRuntime, error) {
-	e, err := container.Find()
+// connectContainers connects to the engine a lab was created with, or the
+// default for a new one.
+func connectContainers(ctx context.Context, recorded string) (nodeRuntime, error) {
+	e, err := container.Find(recorded)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +125,7 @@ func (r *containerRuntime) EnsureNodes(ctx context.Context, t *topology.Topology
 		return err
 	}
 	log("==> Containers (%s)", ver)
+	st.ContainerEngine = r.engine.String()
 	image := nodeImage(t)
 	if image == container.DefaultImage() {
 		log("    image     %s (built on first use, this takes a few minutes)", image)

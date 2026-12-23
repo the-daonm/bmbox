@@ -14,7 +14,8 @@ versions may change behaviour.
   container too, with iPXE from the node image, so the host needs only KVM,
   systemd and a container engine. Its Redfish BMC also takes session logins
   and lists processors and disks, for Tinkerbell and for Ironic's hardware
-  inspection.
+  inspection. `BMBOX_CONTAINER_ENGINE` picks Docker or Podman when a lab is
+  created, and later commands use the same one.
 - `bmbox doctor` checks for Docker or Podman, and only warns about a missing
   libvirt when labs can run in containers.
 

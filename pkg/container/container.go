@@ -39,12 +39,15 @@ func DefaultImage() string {
 
 type Engine struct{ bin string }
 
-// Find returns the container engine: $BMBOX_CONTAINER_ENGINE, else docker,
-// else podman.
-func Find() (*Engine, error) {
+// Find returns the container engine: the one a lab was created with if it is
+// known, else $BMBOX_CONTAINER_ENGINE, else docker, else podman.
+func Find(recorded string) (*Engine, error) {
 	names := []string{"docker", "podman"}
 	if v := os.Getenv(EnvEngine); v != "" {
 		names = []string{v}
+	}
+	if recorded != "" {
+		names = []string{recorded}
 	}
 	for _, n := range names {
 		if p, err := exec.LookPath(n); err == nil {

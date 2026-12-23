@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/the-daonm/bmbox/pkg/bmc"
+	"github.com/the-daonm/bmbox/pkg/container"
 	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
@@ -46,11 +48,11 @@ type nodeRuntime interface {
 	DeleteStorage(pool workspace.PoolState, owned func(string) bool) (bool, error)
 }
 
-// connectRuntime connects to what runs the nodes. sd may be nil when the
-// caller does not start BMCs.
-func connectRuntime(ctx context.Context, name string, sd *systemd.Manager, opt Options) (nodeRuntime, error) {
+// connectRuntime connects to what runs the nodes. st is the lab's recorded
+// state, or nil. sd may be nil when the caller does not start BMCs.
+func connectRuntime(ctx context.Context, name string, st *workspace.LabState, sd *systemd.Manager, opt Options) (nodeRuntime, error) {
 	if name == topology.RuntimeContainer {
-		return connectContainers(ctx)
+		return connectContainers(ctx, engineOf(st))
 	}
 	hv, err := hypervisor.Connect(opt.LibvirtURI)
 	if err != nil {
@@ -65,6 +67,44 @@ func runtimeOf(st *workspace.LabState) string {
 		return st.Runtime
 	}
 	return topology.RuntimeLibvirt // from before there was a choice
+}
+
+// engineOf is the container engine that has a lab's containers, "" when none
+// is recorded. With both Docker and Podman installed, later commands and
+// the boot unit must use the one up used.
+func engineOf(st *workspace.LabState) string {
+	if st == nil {
+		return ""
+	}
+	return st.ContainerEngine
+}
+
+// checkEngine refuses to move a lab to another container engine, which would
+// leave its containers behind in the first.
+func checkEngine(st *workspace.LabState) error {
+	have := engineOf(st)
+	if have == "" || os.Getenv(container.EnvEngine) == "" {
+		return nil
+	}
+	want, err := container.Find("")
+	if err != nil {
+		return err
+	}
+	if !sameFile(want.String(), have) {
+		return fmt.Errorf("lab %s runs on %s, not %s: destroy it first to change %s", st.Lab, have, want, container.EnvEngine)
+	}
+	return nil
+}
+
+// sameFile compares programs, as /usr/sbin is a link to /usr/bin on some
+// distributions.
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
 // domainName is the name of a node of any lab, without its topology.
