@@ -17,13 +17,23 @@ const (
 	DefaultDiskSize    = 20 * GiB
 	DefaultMTU         = 1500
 	DefaultStorageRoot = "/var/lib/libvirt/bmbox"
-	DefaultBMCAddress  = "127.0.0.1"
-	DefaultRedfishPort = 8300
-	DefaultIPMIPort    = 6330
+	// containerStorageRoot is outside libvirt's directories.
+	containerStorageRoot = "/var/lib/bmbox/disks"
+	DefaultBMCAddress    = "127.0.0.1"
+	DefaultRedfishPort   = 8300
+	DefaultIPMIPort      = 6330
 
 	// MaxIfNameLen is IFNAMSIZ-1 on Linux.
 	MaxIfNameLen = 15
 )
+
+// DefaultStoragePath is where a lab's disks live unless it says otherwise.
+func DefaultStoragePath(runtime, lab string) string {
+	if runtime == RuntimeContainer {
+		return containerStorageRoot + "/" + lab
+	}
+	return DefaultStorageRoot + "/" + lab
+}
 
 // Load reads, decodes (rejecting unknown fields), defaults and validates a
 // topology file.
@@ -68,8 +78,11 @@ func (t *Topology) ApplyDefaults() {
 	if len(d.Boot) == 0 {
 		d.Boot = []string{BootNetwork, BootDisk}
 	}
+	if t.Spec.Runtime == "" {
+		t.Spec.Runtime = RuntimeLibvirt
+	}
 	if t.Spec.Storage.Path == "" && t.Metadata.Name != "" {
-		t.Spec.Storage.Path = DefaultStorageRoot + "/" + t.Metadata.Name
+		t.Spec.Storage.Path = DefaultStoragePath(t.Spec.Runtime, t.Metadata.Name)
 	}
 
 	for i := range t.Spec.Networks {

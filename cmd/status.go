@@ -61,6 +61,7 @@ var statusCmd = &cobra.Command{
 type labStatusJSON struct {
 	Lab       string              `json:"lab"`
 	UpdatedAt string              `json:"updatedAt"`
+	Runtime   string              `json:"runtime"`
 	Libvirt   string              `json:"libvirt"`
 	Networks  []networkStatusJSON `json:"networks"`
 	DHCP      *dhcpStatusJSON     `json:"dhcp,omitempty"`
@@ -82,7 +83,7 @@ type dhcpStatusJSON struct {
 func statusJSON(ls *engine.LabStatus) labStatusJSON {
 	st := ls.State
 	out := labStatusJSON{
-		Lab: st.Lab, UpdatedAt: st.UpdatedAt.UTC().Format(time.RFC3339), Libvirt: st.Libvirt,
+		Lab: st.Lab, UpdatedAt: st.UpdatedAt.UTC().Format(time.RFC3339), Runtime: st.Runtime, Libvirt: st.Libvirt,
 		Networks: []networkStatusJSON{}, Nodes: ls.Nodes,
 	}
 	if out.Nodes == nil {

@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/the-daonm/bmbox/pkg/bmc"
-	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/netboot"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
@@ -29,11 +28,11 @@ type discovered struct {
 	dhcp    string            // the lab's dnsmasq unit, if loaded
 }
 
-func discover(ctx context.Context, lab string, hv *hypervisor.Client, sd *systemd.Manager) (discovered, error) {
+func discover(ctx context.Context, lab string, rt nodeRuntime, sd *systemd.Manager) (discovered, error) {
 	d := discovered{units: map[string]string{}, bridges: map[string]string{}}
 	var errs []error
-	if hv != nil {
-		nodes, err := hv.LabNodes(lab)
+	if rt != nil {
+		nodes, err := rt.LabNodes(lab)
 		errs = append(errs, err)
 		d.nodes = nodes
 	}
@@ -119,7 +118,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 		addNet(workspace.NetworkState{Name: n, Bridge: br})
 	}
 	if p.pool.Name == "" {
-		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStorageRoot + "/" + lab}
+		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStoragePath(runtimeOf(st), lab)}
 	}
 	return p
 }
@@ -129,7 +128,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 func ownsVolume(nodes []string) func(string) bool {
 	return func(v string) bool {
 		for _, n := range nodes {
-			if v == NVRAMVolumeName(n) {
+			if v == NVRAMVolumeName(n) || v == StateVolumeName(n) {
 				return true
 			}
 			rest, ok := strings.CutPrefix(v, n+"-disk")
@@ -142,6 +141,23 @@ func ownsVolume(nodes []string) func(string) bool {
 		}
 		return false
 	}
+}
+
+// destroyRuntime picks where to look for the lab's nodes: what up recorded,
+// else the topology, else wherever the lab has containers.
+func destroyRuntime(ctx context.Context, lab string, t *topology.Topology, st *workspace.LabState) string {
+	switch {
+	case st != nil:
+		return runtimeOf(st)
+	case t != nil:
+		return t.Spec.Runtime
+	}
+	if rt, err := connectContainers(ctx); err == nil {
+		if nodes, _ := rt.LabNodes(lab); len(nodes) > 0 {
+			return topology.RuntimeContainer
+		}
+	}
+	return topology.RuntimeLibvirt
 }
 
 // Destroy removes everything `up` created for a lab, in reverse order:
@@ -176,14 +192,14 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	} else {
 		defer sd.Close()
 	}
-	hv, err := hypervisor.Connect(opt.LibvirtURI)
+	rt, err := connectRuntime(ctx, destroyRuntime(ctx, lab, t, st), sd, opt)
 	if err != nil {
 		fail(err)
-		hv = nil
+		rt = nil
 	} else {
-		defer hv.Close()
+		defer rt.Close()
 	}
-	d, err := discover(ctx, lab, hv, sd)
+	d, err := discover(ctx, lab, rt, sd)
 	if err != nil {
 		fail(err)
 	}
@@ -232,18 +248,18 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	}
 
 	log("==> Nodes and storage")
-	if hv != nil {
+	if rt != nil {
 		for _, n := range p.nodes {
-			deleted, err := hv.DeleteNode(lab, n, names.DomainName(n))
+			deleted, err := rt.DeleteNode(lab, n)
 			if err != nil {
 				fail(err)
 				continue
 			}
 			if deleted {
-				log("    %-10s undefined %s", n, names.DomainName(n))
+				log("    %-10s removed %s", n, names.DomainName(n))
 			}
 		}
-		deleted, err := hv.DeletePool(p.pool.Name, p.pool.Path, ownsVolume(p.nodes))
+		deleted, err := rt.DeleteStorage(p.pool, ownsVolume(p.nodes))
 		if err != nil {
 			fail(err)
 		} else if deleted {

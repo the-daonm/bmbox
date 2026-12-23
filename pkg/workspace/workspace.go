@@ -265,20 +265,22 @@ func (w *Workspace) write(path string, data []byte, mode os.FileMode) error {
 // without a version are version 0, which differs only by the missing field.
 // Bump it when a change needs older files converted, and convert them in
 // upgradeState.
-const StateVersion = 1
+const StateVersion = 2
 
 // LabState is persisted after each successful `up` and is what `destroy`
 // will use to tear the lab down.
 type LabState struct {
-	Version   int            `json:"version"`
-	Lab       string         `json:"lab"`
-	UpdatedAt time.Time      `json:"updatedAt"`
-	Libvirt   string         `json:"libvirt"`
-	Networks  []NetworkState `json:"networks"`
-	Sysctls   []SysctlState  `json:"sysctls,omitempty"`
-	Pool      PoolState      `json:"pool"`
-	Nodes     []NodeState    `json:"nodes"`
-	DHCP      *DHCPState     `json:"dhcp,omitempty"`
+	Version   int       `json:"version"`
+	Lab       string    `json:"lab"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Runtime is what runs the nodes, a topology.Runtime* value.
+	Runtime  string         `json:"runtime,omitempty"`
+	Libvirt  string         `json:"libvirt"`
+	Networks []NetworkState `json:"networks"`
+	Sysctls  []SysctlState  `json:"sysctls,omitempty"`
+	Pool     PoolState      `json:"pool"`
+	Nodes    []NodeState    `json:"nodes"`
+	DHCP     *DHCPState     `json:"dhcp,omitempty"`
 }
 
 // DHCPState is the lab's dnsmasq (DHCP and netboot).
@@ -365,6 +367,10 @@ func upgradeState(s *LabState) error {
 		return fmt.Errorf("state format %d was written by a newer bmbox (this one reads up to %d); upgrade bmbox", s.Version, StateVersion)
 	}
 	// 0 -> 1: only the version field was added.
+	// 1 -> 2: runtime was added; without it the lab runs on libvirt.
+	if s.Runtime == "" {
+		s.Runtime = "libvirt"
+	}
 	s.Version = StateVersion
 	return nil
 }

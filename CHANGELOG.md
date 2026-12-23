@@ -7,6 +7,11 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `spec.runtime: container` (experimental): each node is a Docker or Podman
+  container with its own QEMU and a Redfish BMC built into bmbox, without
+  libvirt or sushy-tools. IPMI BMCs still need the default, `libvirt`.
+
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.

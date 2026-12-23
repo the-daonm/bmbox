@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/the-daonm/bmbox/pkg/bmc"
-	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/netboot"
 	"github.com/the-daonm/bmbox/pkg/systemd"
 	"github.com/the-daonm/bmbox/pkg/workspace"
@@ -46,17 +44,17 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 	}
 	out := &LabStatus{State: st}
 
-	hv, err := hypervisor.Connect(opt.LibvirtURI)
+	sd, err := systemd.Connect(ctx)
+	if err != nil {
+		sd = nil // power states still work
+	} else {
+		defer sd.Close()
+	}
+	rt, err := connectRuntime(ctx, runtimeOf(st), sd, opt)
 	if err != nil {
 		return out, err
 	}
-	defer hv.Close()
-	var m *bmc.Manager
-	sd, err := systemd.Connect(ctx)
-	if err == nil {
-		defer sd.Close()
-		m = bmc.NewManager(sd, bmc.Tools{})
-	}
+	defer rt.Close()
 
 	leases := map[string]string{} // MAC -> IP
 	if st.DHCP != nil {
@@ -74,7 +72,7 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 
 	for _, n := range st.Nodes {
 		ns := NodeStatus{Name: n.Name, Domain: n.Domain, MACs: n.MACs, IPs: []string{}, Console: n.SerialSocket}
-		if ns.Power, err = hv.NodeState(n.Domain); err != nil {
+		if ns.Power, err = rt.NodeState(lab, n.Name); err != nil {
 			ns.Power = "error: " + err.Error()
 		}
 		for _, mac := range n.MACs {
@@ -84,9 +82,7 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 		}
 		if n.BMC != nil {
 			ns.BMCType, ns.Endpoint = n.BMC.Type, n.BMC.Endpoint
-			if m != nil {
-				ns.BMCState = m.State(ctx, n.BMC.Unit)
-			}
+			ns.BMCState = rt.BMCState(ctx, lab, n)
 		}
 		out.Nodes = append(out.Nodes, ns)
 	}
