@@ -40,12 +40,29 @@ func Run(ctx context.Context, c Config) error {
 	}
 
 	if b := c.BMC; b != nil {
-		l, err := listenBMC(*b)
-		if err != nil {
-			return err
+		switch b.Type {
+		case BMCRedfish, "": // "" in a configuration from before IPMI
+			l, err := listenRedfish(*b)
+			if err != nil {
+				return err
+			}
+			defer serve("redfish", l, NewRedfish(m, *b))()
+			log.Printf("Redfish on %s", l.Addr())
+		case BMCIPMI:
+			conn, err := listenIPMI(*b)
+			if err != nil {
+				return err
+			}
+			defer conn.Close()
+			go func() {
+				if err := NewIPMI(m, *b).Serve(conn); err != nil {
+					errs <- fmt.Errorf("ipmi: %w", err)
+				}
+			}()
+			log.Printf("IPMI on %s", conn.LocalAddr())
+		default:
+			return fmt.Errorf("unknown BMC type %q", b.Type)
 		}
-		defer serve("redfish", l, NewRedfish(m, *b))()
-		log.Printf("Redfish on %s", l.Addr())
 	}
 	// The control socket comes last: it answers once the node is ready.
 	os.Remove(c.ControlSocket)
@@ -67,7 +84,7 @@ func Run(ctx context.Context, c Config) error {
 	}
 }
 
-func listenBMC(b BMCConfig) (net.Listener, error) {
+func listenRedfish(b BMCConfig) (net.Listener, error) {
 	l, err := net.Listen("tcp", net.JoinHostPort(b.Address, fmt.Sprint(b.Port)))
 	if err != nil || b.CertFile == "" {
 		return l, err

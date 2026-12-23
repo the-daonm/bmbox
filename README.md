@@ -181,7 +181,8 @@ Everything except names has a default. See
 
 ## Container runtime (experimental)
 
-With `runtime: container`, bmbox does not use libvirt or sushy-tools:
+With `runtime: container`, bmbox does not use libvirt, sushy-tools or
+virtualbmc:
 
 ```yaml
 spec:
@@ -189,12 +190,11 @@ spec:
 ```
 
 Each node is a Docker or Podman container holding its own QEMU and a Redfish
-BMC built into bmbox. DHCP and netboot run in one more container per lab, from
+or IPMI BMC built into bmbox. DHCP and netboot run in one more container per lab, from
 the same image, which holds dnsmasq and iPXE. The host only needs KVM, systemd
 and Docker or Podman: `bmbox setup` is not needed, and does not install a
 container engine. The first `up` builds the image. A `spec.image` of your own
-must have QEMU, OVMF, dnsmasq and iPXE where Debian installs them. IPMI is not
-available yet.
+must have QEMU, OVMF, dnsmasq and iPXE where Debian installs them.
 
 Containers use the host's network with `NET_ADMIN`, to reach the lab
 bridges: they are packaging, not a security boundary. Restarting the

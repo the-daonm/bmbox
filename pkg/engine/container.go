@@ -22,7 +22,7 @@ import (
 )
 
 // containerRuntime runs each node as a container holding the node agent (see
-// pkg/node), which is both the node's QEMU and its Redfish BMC.
+// pkg/node), which is both the node's QEMU and its BMC.
 type containerRuntime struct {
 	engine *container.Engine
 	ctx    context.Context
@@ -98,7 +98,7 @@ func NodeConfig(t *topology.Topology, n *topology.Node, bmcDir string) node.Conf
 		c.NICs = append(c.NICs, node.NIC{MAC: nic.MAC, Bridge: nw.Bridge, MTU: nw.MTU})
 	}
 	if b := n.BMC; b != nil {
-		c.BMC = &node.BMCConfig{Address: b.Address, Port: b.Port, Username: b.Username, PasswordFile: bmc.PasswordPath(bmcDir)}
+		c.BMC = &node.BMCConfig{Type: b.Type, Address: b.Address, Port: b.Port, Username: b.Username, PasswordFile: bmc.PasswordPath(bmcDir)}
 		if b.UseTLS() {
 			c.BMC.CertFile, c.BMC.KeyFile = bmc.CertPaths(bmcDir)
 		}

@@ -263,6 +263,11 @@ func (m *Machine) Override() Override {
 	return m.override
 }
 
+// HasBootDevice reports whether the node has a device of the kind.
+func (m *Machine) HasBootDevice(device string) bool {
+	return device == BootNetwork && len(m.cfg.NICs) > 0 || device == BootDisk && len(m.cfg.Disks) > 0
+}
+
 // SetOverride changes the boot device from the next boot on.
 func (m *Machine) SetOverride(o Override) error {
 	m.mu.Lock()

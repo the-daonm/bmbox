@@ -9,9 +9,9 @@ func TestRuntimeValidation(t *testing.T) {
 	for spec, want := range map[string]string{
 		"nodes: [{name: a}]": "",
 		"runtime: container\n  nodes: [{name: a, bmc: {}}]":                  "",
-		"runtime: container\n  nodes: [{name: a, bmc: {type: ipmi}}]":        "ipmi is not available",
-		"runtime: podman\n  nodes: [{name: a}]":                              "unknown runtime",
+		"runtime: container\n  nodes: [{name: a, bmc: {type: ipmi}}]":        "",
 		"nodes: [{name: a, bmc: {type: ipmi, username: seventeen-letters}}]": "16 characters",
+		"runtime: podman\n  nodes: [{name: a}]":                              "unknown runtime",
 		"image: x\n  nodes: [{name: a}]":                                     "needs runtime",
 		"runtime: container\n  uefi: {loader: /x}\n  nodes: [{name: a}]":     "cannot be set",
 	} {

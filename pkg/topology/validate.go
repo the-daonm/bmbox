@@ -144,11 +144,6 @@ func (t *Topology) validateRuntime(v *validator) {
 		if strings.HasPrefix(s.Image, "-") || strings.ContainsAny(s.Image, " \t\n") {
 			v.addf("spec.image", "%q is not an image name", s.Image)
 		}
-		for i, n := range s.Nodes {
-			if n.BMC != nil && n.BMC.Type == BMCIPMI {
-				v.addf(fmt.Sprintf("spec.nodes[%d].bmc.type", i), "ipmi is not available with runtime %s yet, use %s", RuntimeContainer, BMCRedfish)
-			}
-		}
 	default:
 		v.addf("spec.runtime", "unknown runtime %q (want %q or %q)", s.Runtime, RuntimeLibvirt, RuntimeContainer)
 	}

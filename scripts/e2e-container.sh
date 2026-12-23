@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test of the container runtime: BMBOX=bin/bmbox scripts/e2e-container.sh
-# Uses its own lab, "e2ec". Needs sudo, KVM, curl, python3 and Docker or Podman.
+# Uses its own lab, "e2ec". Needs sudo, KVM, curl, ipmitool, python3 and Docker or
+# Podman. ipmitool is only a client here, bmbox itself does not use it.
 # E2E_KERNEL is the netbooted kernel (default: the host's).
 set -u -o pipefail
 BMBOX=$(realpath "${BMBOX:-bin/bmbox}")
@@ -12,6 +13,9 @@ DHCP_DIR=/var/lib/bmbox/$LAB
 KERNEL=${E2E_KERNEL:-/boot/vmlinuz}
 [ -e "$KERNEL" ] || KERNEL=/boot/vmlinuz-linux # Arch
 ENGINE=${BMBOX_CONTAINER_ENGINE:-$(command -v docker || command -v podman)} || { echo "no docker or podman" >&2; exit 2; }
+for tool in curl ipmitool python3; do
+	command -v $tool >/dev/null || { echo "missing required tool: $tool" >&2; exit 2; }
+done
 TMP=$(mktemp -d)
 bm() { sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" "$BMBOX" "$@"; }
 # Building the node image can outlast sudo's timeout, and a password prompt
@@ -29,6 +33,7 @@ spec:
   networks: [{name: pxe}]
   nodes:
     - {name: n1, cpus: $1, memory: 1GiB, nics: [{network: pxe}], bmc: {port: 8395}}
+    - {name: n2, memory: 1GiB, boot: [disk], nics: [{network: pxe}], bmc: {type: ipmi, port: 6395}}
 YAML
 }
 topo 1 >"$TMP/t.yaml"; topo 2 >"$TMP/t2.yaml"
@@ -83,6 +88,26 @@ check "container was replaced" test "$ID" != "$NEW"
 check "up again changes nothing" bm up -f "$TMP/t2.yaml"
 check "same container" test "$NEW" = "$(id)"
 
+IPMI_PW=$(python3 -c "import json; print(next(c['password'] for c in json.load(open('$TMP/creds')) if c['node'] == 'n2'))")
+ipmi() { ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin -P "$IPMI_PW" "$@"; }
+ipmi_power() { ipmi "${@:2}" power status | grep -q "is $1"; }
+bootparam() { ipmi chassis bootparam get 5 | grep -q "$1"; }
+check "IPMI: powered off, with the client's default cipher" ipmi_power off
+check "IPMI: cipher suite 3" ipmi_power off -C 3
+check "IPMI: cipher suite 17" ipmi_power off -C 17
+refused() { ! ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin "$@" power status; }
+check "IPMI: a wrong password is refused" refused -P wrong
+check "IPMI: cipher suite 0 (no password) is refused" refused -P "$IPMI_PW" -C 0
+check "IPMI: one-time PXE boot" ipmi chassis bootdev pxe options=efiboot
+check "IPMI: it is set" bootparam "Force PXE"
+check "IPMI: power on" ipmi power on
+check "IPMI: powered on" ipmi_power on
+check "IPMI: the PXE boot is used up" bootparam "Boot Flag Invalid"
+check "IPMI: power cycle" ipmi power cycle
+check "IPMI: still powered on" ipmi_power on
+check "IPMI: power off" ipmi power off
+check "IPMI: powered off" ipmi_power off
+
 before=$fail
 check "up adds DHCP and netboot" bm up -f "$TMP/netboot.yaml"
 if [ "$fail" = "$before" ]; then
@@ -104,7 +129,7 @@ if [ "$fail" = "$before" ]; then
 fi
 
 check "destroy" bm destroy --lab $LAB
-check "no container, disk or bridge left" bash -c "! sudo $ENGINE inspect $N && ! sudo test -e /var/lib/bmbox/disks/$LAB && ! ip link show bmb-$LAB-pxe"
+check "no container, disk or bridge left" bash -c "! sudo $ENGINE inspect $N && ! sudo $ENGINE inspect bmbox-$LAB-n2 && ! sudo test -e /var/lib/bmbox/disks/$LAB && ! ip link show bmb-$LAB-pxe"
 check "dnsmasq stopped and its data removed" bash -c "! sudo $ENGINE inspect $DHCP && ! sudo test -e $DHCP_DIR"
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
