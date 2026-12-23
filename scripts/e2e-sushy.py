@@ -2,7 +2,9 @@
 """Drives a powered-off node's Redfish BMC with sushy, the library of
 OpenStack Ironic, the way Ironic's redfish driver does.
 
-usage: e2e-sushy.py SYSTEM_URL CA_FILE USERNAME PASSWORD
+usage: e2e-sushy.py SYSTEM_URL CA_FILE USERNAME PASSWORD ISO_URL
+
+It leaves the node powered on, booted from the ISO as virtual media.
 """
 import sys
 import time
@@ -10,7 +12,7 @@ from urllib.parse import urlsplit
 
 import sushy
 
-url, ca, username, password = sys.argv[1:]
+url, ca, username, password, iso = sys.argv[1:]
 parts = urlsplit(url)
 base = f"{parts.scheme}://{parts.netloc}"
 
@@ -66,3 +68,26 @@ with auth:
     power(sushy.RESET_FORCE_OFF, sushy.PowerState.OFF)
     system.set_system_boot_options(enabled=sushy.BOOT_SOURCE_ENABLED_DISABLED)
     expect("default boot again", boot()[0], sushy.BOOT_SOURCE_ENABLED_DISABLED)
+
+    cd = system.managers[0].virtual_media.get_members()[0]
+    expect("virtual media", (cd.media_types[0], cd.inserted), (sushy.VirtualMediaType.CD, False))
+    try:
+        cd.insert_media(iso + ".missing")
+        sys.exit("an image that does not exist was inserted")
+    except sushy.exceptions.HTTPError as e:
+        expect("missing image", e.status_code, 400)
+
+    def media():
+        cd.refresh(force=True)
+        return cd.inserted, cd.image
+
+    cd.insert_media(iso)
+    expect("inserted", media(), (True, iso))
+    system.set_system_boot_options(sushy.BOOT_SOURCE_TARGET_CD, enabled=sushy.BOOT_SOURCE_ENABLED_ONCE)
+    power(sushy.RESET_ON, sushy.PowerState.ON)
+    cd.eject_media()
+    expect("ejected while the node is on", media(), (False, None))
+    cd.insert_media(iso)
+    expect("inserted while the node is on", media(), (True, iso))
+    system.set_system_boot_options(sushy.BOOT_SOURCE_TARGET_CD, enabled=sushy.BOOT_SOURCE_ENABLED_ONCE)
+    power(sushy.RESET_FORCE_RESTART, sushy.PowerState.ON)

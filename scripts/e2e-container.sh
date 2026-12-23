@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test of the container runtime: BMBOX=bin/bmbox scripts/e2e-container.sh
-# Uses its own lab, "e2ec". Needs sudo, KVM, curl, ipmitool, python3 and Docker or
-# Podman. ipmitool is only a client here, bmbox itself does not use it. So is
+# Uses its own lab, "e2ec". Needs sudo, KVM, curl, ipmitool, mtools, xorriso,
+# python3 and Docker or Podman. ipmitool is only a client here, bmbox itself does not use it. So is
 # sushy, which is installed with pip in a temporary virtualenv unless
 # E2E_SUSHY_PYTHON is a Python that has it.
 # E2E_NODE_IMAGE is the published image $BMBOX must use, if it is a release.
@@ -16,7 +16,7 @@ DHCP_DIR=/var/lib/bmbox/$LAB
 KERNEL=${E2E_KERNEL:-/boot/vmlinuz}
 [ -e "$KERNEL" ] || KERNEL=/boot/vmlinuz-linux # Arch
 ENGINE=${BMBOX_CONTAINER_ENGINE:-$(command -v docker || command -v podman)} || { echo "no docker or podman" >&2; exit 2; }
-for tool in curl ipmitool python3; do
+for tool in curl ipmitool mcopy python3 xorriso; do
 	command -v $tool >/dev/null || { echo "missing required tool: $tool" >&2; exit 2; }
 done
 TMP=$(mktemp -d)
@@ -26,7 +26,7 @@ bm() { sudo env BMBOX_CONTAINER_ENGINE="$ENGINE" "$BMBOX" "$@"; }
 sudo -v || { echo "sudo is required" >&2; exit 2; }
 while sleep 60; do sudo -n -v 2>/dev/null || exit; done &
 KEEPALIVE=$!
-trap 'bm destroy --lab $LAB >/dev/null 2>&1; kill $KEEPALIVE 2>/dev/null; rm -rf "$TMP"' EXIT
+trap 'bm destroy --lab $LAB >/dev/null 2>&1; kill $KEEPALIVE ${WEB:-} 2>/dev/null; rm -rf "$TMP"' EXIT
 topo() { cat <<YAML
 apiVersion: bmbox.io/v1alpha1
 kind: Topology
@@ -97,7 +97,23 @@ check "same container" test "$NEW" = "$(id)"
 
 SUSHY_PYTHON=${E2E_SUSHY_PYTHON:-$TMP/venv/bin/python}
 [ -n "${E2E_SUSHY_PYTHON:-}" ] || check "install sushy" bash -c "python3 -m venv '$TMP/venv' && '$TMP/venv/bin/pip' install -q sushy==5.14.0"
-check "Ironic's Redfish library controls the node" "$SUSHY_PYTHON" "$(dirname "$0")/e2e-sushy.py" "$URL" "$CA" admin "$PW"
+# A CD that boots iPXE, as something small that prints on the console.
+make_iso() {
+	mkdir -p "$TMP/web" "$TMP/cd" &&
+		sudo "$ENGINE" exec $N cat /usr/lib/ipxe/snponly.efi >"$TMP/bootx64.efi" &&
+		mformat -C -i "$TMP/cd/efi.img" -f 2880 :: &&
+		mmd -i "$TMP/cd/efi.img" ::/EFI ::/EFI/BOOT &&
+		mcopy -i "$TMP/cd/efi.img" "$TMP/bootx64.efi" ::/EFI/BOOT/BOOTX64.EFI &&
+		xorriso -as mkisofs -quiet -V IPXE -e efi.img -no-emul-boot -o "$TMP/web/ipxe.iso" "$TMP/cd"
+}
+check "make a bootable CD image" make_iso
+python3 -m http.server -b 127.0.0.1 -d "$TMP/web" 8398 >/dev/null 2>&1 &
+WEB=$!
+check "Ironic's Redfish library controls the node" "$SUSHY_PYTHON" "$(dirname "$0")/e2e-sushy.py" "$URL" "$CA" admin "$PW" http://127.0.0.1:8398/ipxe.iso
+console() { sudo grep -aq "$1" /run/bmbox/$LAB/n1.serial.log; }
+check "the firmware boots the virtual CD" wait_for 60 console 'starting Boot.*DVD-ROM'
+check "the program on it runs" wait_for 30 console iPXE
+check "power off" reset ForceOff
 
 IPMI_PW=$(python3 -c "import json; print(next(c['password'] for c in json.load(open('$TMP/creds')) if c['node'] == 'n2'))")
 ipmi() { ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin -P "$IPMI_PW" "$@"; }

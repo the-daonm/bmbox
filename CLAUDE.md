@@ -25,7 +25,9 @@ must keep working until it is removed.
 | CI against a whole stack: Ironic installing an OS (`scripts/e2e-ironic.sh`) | done |
 | Podman in CI | done |
 | Signed node image published with releases (`release.yml`) | done, first published by the next tag |
-| Redfish virtual media, IPMI Serial over LAN | later |
+| Redfish virtual media (`pkg/node/media.go`) | done |
+| Ironic installing an OS over virtual media in CI | next |
+| IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 
 Rules for the container runtime:
