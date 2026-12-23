@@ -22,8 +22,9 @@ must keep working until it is removed.
 | dnsmasq and iPXE from the node image (`pkg/engine/dhcp.go`) | done |
 | Built-in IPMI over `lanplus`: power and boot device (`pkg/node/ipmi.go`) | done |
 | CI against real clients: `ipmitool` and Ironic's `sushy` | done |
-| CI against a whole stack: Ironic, Metal3 or Tinkerbell installing an OS | to do |
-| Podman in CI, published and signed images | next |
+| CI against a whole stack: Ironic, Metal3 or Tinkerbell installing an OS | next |
+| Podman in CI | done |
+| Published and signed images | to do |
 | Redfish virtual media, IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 

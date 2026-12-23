@@ -196,6 +196,9 @@ and Docker or Podman: `bmbox setup` is not needed, and does not install a
 container engine. The first `up` builds the image. A `spec.image` of your own
 must have QEMU, OVMF, dnsmasq and iPXE where Debian installs them.
 
+With both installed, bmbox uses Docker; set `BMBOX_CONTAINER_ENGINE=podman` for
+the first `up` to use Podman. Later commands find the lab there by themselves.
+
 Containers use the host's network with `NET_ADMIN`, to reach the lab
 bridges: they are packaging, not a security boundary. Restarting the
 container engine can power nodes off; run `up` again afterwards. To

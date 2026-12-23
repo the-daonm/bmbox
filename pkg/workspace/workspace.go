@@ -285,13 +285,15 @@ type LabState struct {
 	Lab       string    `json:"lab"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Runtime is what runs the nodes, a topology.Runtime* value.
-	Runtime  string         `json:"runtime,omitempty"`
-	Libvirt  string         `json:"libvirt"`
-	Networks []NetworkState `json:"networks"`
-	Sysctls  []SysctlState  `json:"sysctls,omitempty"`
-	Pool     PoolState      `json:"pool"`
-	Nodes    []NodeState    `json:"nodes"`
-	DHCP     *DHCPState     `json:"dhcp,omitempty"`
+	Runtime string `json:"runtime,omitempty"`
+	// ContainerEngine is the docker or podman that has the containers.
+	ContainerEngine string         `json:"containerEngine,omitempty"`
+	Libvirt         string         `json:"libvirt"`
+	Networks        []NetworkState `json:"networks"`
+	Sysctls         []SysctlState  `json:"sysctls,omitempty"`
+	Pool            PoolState      `json:"pool"`
+	Nodes           []NodeState    `json:"nodes"`
+	DHCP            *DHCPState     `json:"dhcp,omitempty"`
 }
 
 // DHCPState is the lab's dnsmasq (DHCP and netboot).

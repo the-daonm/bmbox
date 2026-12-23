@@ -149,6 +149,9 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 	if prev != nil && len(prev.Nodes) > 0 && runtimeOf(prev) != t.Spec.Runtime {
 		return nil, fmt.Errorf("lab %s runs on %s, not %s: destroy it first to change spec.runtime", lab, runtimeOf(prev), t.Spec.Runtime)
 	}
+	if err := checkEngine(prev); err != nil {
+		return nil, err
+	}
 	if err := ws.SaveTopology(lab, raw); err != nil {
 		return nil, fmt.Errorf("save topology: %w", err)
 	}
@@ -206,7 +209,7 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return st, err
 	}
 	defer sd.Close()
-	rt, err := connectRuntime(ctx, t.Spec.Runtime, sd, opt)
+	rt, err := connectRuntime(ctx, t.Spec.Runtime, prev, sd, opt)
 	if err != nil {
 		return st, err
 	}
@@ -417,6 +420,9 @@ func mergePrevious(st, prev *workspace.LabState) {
 	}
 	if st.Pool.Name == "" {
 		st.Pool = prev.Pool
+	}
+	if st.ContainerEngine == "" {
+		st.ContainerEngine = prev.ContainerEngine
 	}
 	if st.DHCP == nil {
 		st.DHCP = prev.DHCP

@@ -50,7 +50,7 @@ func Status(ctx context.Context, lab string, ws *workspace.Workspace, opt Option
 	} else {
 		defer sd.Close()
 	}
-	rt, err := connectRuntime(ctx, runtimeOf(st), sd, opt)
+	rt, err := connectRuntime(ctx, runtimeOf(st), st, sd, opt)
 	if err != nil {
 		return out, err
 	}

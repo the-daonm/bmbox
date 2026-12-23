@@ -157,7 +157,7 @@ func destroyRuntime(ctx context.Context, lab string, t *topology.Topology, st *w
 	case t != nil:
 		return t.Spec.Runtime
 	}
-	if rt, err := connectContainers(ctx); err == nil {
+	if rt, err := connectContainers(ctx, ""); err == nil {
 		if nodes, _ := rt.LabNodes(lab); len(nodes) > 0 {
 			return topology.RuntimeContainer
 		}
@@ -197,7 +197,7 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	} else {
 		defer sd.Close()
 	}
-	rt, err := connectRuntime(ctx, destroyRuntime(ctx, lab, t, st), sd, opt)
+	rt, err := connectRuntime(ctx, destroyRuntime(ctx, lab, t, st), st, sd, opt)
 	if err != nil {
 		fail(err)
 		rt = nil
