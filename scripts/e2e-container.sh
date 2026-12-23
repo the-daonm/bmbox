@@ -4,6 +4,7 @@
 # Podman. ipmitool is only a client here, bmbox itself does not use it. So is
 # sushy, which is installed with pip in a temporary virtualenv unless
 # E2E_SUSHY_PYTHON is a Python that has it.
+# E2E_NODE_IMAGE is the published image $BMBOX must use, if it is a release.
 # E2E_KERNEL is the netbooted kernel (default: the host's).
 set -u -o pipefail
 BMBOX=$(realpath "${BMBOX:-bin/bmbox}")
@@ -67,6 +68,10 @@ wait_for() { for _ in $(seq "$1"); do "${@:2}" && return 0; sleep 1; done; retur
 id() { sudo "$ENGINE" inspect -f '{{.Id}}' "${1:-$N}" 2>/dev/null; }
 
 check "up" bm up -f "$TMP/t.yaml"
+if [ -n "${E2E_NODE_IMAGE:-}" ]; then
+	published() { [ "$(sudo "$ENGINE" inspect -f '{{.Image}}' $N)" = "$(sudo "$ENGINE" image inspect -f '{{.Id}}' "$E2E_NODE_IMAGE")" ]; }
+	check "the node runs the published image" published
+fi
 bm credentials --lab $LAB -o json >"$TMP/creds"
 cred() { python3 -c "import json,sys; print(json.load(open('$TMP/creds'))[0]['$1'])"; }
 URL=$(cred endpoint); CA=$(cred caCert); PW=$(cred password)

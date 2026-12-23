@@ -58,13 +58,23 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make build
+      # With Docker as a release does it, pulling a published image, here from
+      # a registry on the runner. With Podman bmbox builds the image itself.
+      - name: Publish the node image to a local registry
+        if: matrix.engine == 'docker'
+        run: |
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:5000/v2/; do sleep 1; done'
+          scripts/push-node-image.sh 127.0.0.1:5000/bmbox-node e2e
+          docker rmi 127.0.0.1:5000/bmbox-node:e2e
+          echo "NODE_IMAGE=127.0.0.1:5000/bmbox-node@$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")" >>"$GITHUB_ENV"
+      - run: make build NODE_IMAGE="$NODE_IMAGE"
       - name: ipmitool, as a client for the test
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool
       - name: End-to-end test (container runtime)
         run: |
           ${{ matrix.engine }} --version
-          BMBOX=bin/bmbox BMBOX_CONTAINER_ENGINE=${{ matrix.engine }} scripts/e2e-container.sh
+          BMBOX=bin/bmbox E2E_NODE_IMAGE="$NODE_IMAGE" BMBOX_CONTAINER_ENGINE=${{ matrix.engine }} scripts/e2e-container.sh
 
   # Installs an operating system through the container runtime's BMC, DHCP
   # and netboot, with a standalone Ironic as the client.
