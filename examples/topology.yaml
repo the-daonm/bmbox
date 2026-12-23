@@ -1,5 +1,6 @@
 # bmbox topology: two UEFI "bare-metal" nodes on an isolated PXE network
-# (with DHCP from bmbox) plus a separate data network.
+# (with DHCP from bmbox) plus a separate data network. Keep this DHCP
+# network isolated; do not attach it to a network with another DHCP server.
 apiVersion: bmbox.io/v1alpha1
 kind: Topology
 metadata:
@@ -47,7 +48,8 @@ spec:
         - network: data
       bmc:
         type: redfish        # HTTPS by default; trust /var/lib/bmbox/ca/ca.crt
-        # tls: false         # plain HTTP instead
+        # BMCs bind to 127.0.0.1 by default; see docs/bmcs.md before exposing one.
+        # tls: false         # plain HTTP; only use on a trusted isolated network
         # No password: one is generated and kept (sudo bmbox credentials).
 
     - name: node2

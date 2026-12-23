@@ -5,8 +5,11 @@ Thanks for helping. Bug reports, fixes, features and docs are all welcome.
 ## Before you start
 
 - For a bug, open an issue with `bmbox --version`, `sudo bmbox doctor`
-  output, the topology (without passwords) and what you expected.
+  output, the topology with passwords and other secrets removed, and what you
+  expected. Do not post passwords, private keys or BMC credentials.
 - For a larger change, open an issue first so we can agree on the approach.
+- For a security vulnerability, use the private reporting process in
+  [SECURITY.md](SECURITY.md), not a public issue.
 
 ## Development setup
 
@@ -24,6 +27,19 @@ changed anything else on the host. It is safe on a host with other VMs.
 
 ## Pull requests
 
+Contribute from a fork and a short-lived branch:
+
+```bash
+git clone https://github.com/<you>/bmbox.git
+cd bmbox
+git remote add upstream https://github.com/the-daonm/bmbox.git
+git fetch upstream
+git switch -c docs/short-description upstream/develop
+```
+
+Push the branch to your fork and open a pull request against `develop` in
+`the-daonm/bmbox`. Keep each pull request focused; split unrelated work.
+
 - One purpose per commit: a fix, a feature, a refactor, docs. Split
   unrelated changes into separate commits.
 - Commit messages: `area: what changed` on the first line (areas are
@@ -31,8 +47,12 @@ changed anything else on the host. It is safe on a host with other VMs.
   columns.
 - Add or update unit tests with the code. Anything that changes what
   happens on the host also needs an end-to-end check in `scripts/e2e.sh`.
-- Keep the user-facing behaviour documented in the README.
-- `gofmt`, `go vet` and `staticcheck` must pass (`make lint`).
+- Keep user-facing behaviour documented in the README and update
+  `CHANGELOG.md` under `Unreleased` when appropriate.
+- Run `make lint test` before submitting. If host behaviour changes, also
+  run `make e2e`; include the commands and results in the pull request.
+- Keep the pull request description and checklist from the repository
+  template, and only mark checks that you actually ran.
 
 ## Design rules
 

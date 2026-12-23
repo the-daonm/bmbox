@@ -27,8 +27,14 @@ func PasswordPath(dir string) string { return filepath.Join(dir, "password") }
 func ResolvePassword(dir, given string, w FileWriter) (password string, generated bool, err error) {
 	path := PasswordPath(dir)
 	stored := ""
-	if b, err := os.ReadFile(path); err == nil {
+	b, readErr := os.ReadFile(path)
+	if readErr == nil {
 		stored = strings.TrimRight(string(b), "\n")
+		if stored == "" && given == "" {
+			return "", false, fmt.Errorf("stored BMC password %s is empty; provide a new password to replace it", path)
+		}
+	} else if !os.IsNotExist(readErr) {
+		return "", false, fmt.Errorf("read stored BMC password: %w", readErr)
 	}
 	switch {
 	case given != "":
