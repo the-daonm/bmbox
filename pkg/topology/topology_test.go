@@ -71,6 +71,21 @@ func TestRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestRejectsMultipleYAMLDocuments(t *testing.T) {
+	second := strings.Replace(minimal, "name: lab1", "name: lab2", 1)
+	_, err := Parse([]byte(minimal + "\n---\n" + second))
+	if err == nil || !strings.Contains(err.Error(), "multiple YAML documents") {
+		t.Fatalf("expected multiple-document error, got %v", err)
+	}
+}
+
+func TestRejectsMalformedTrailingYAMLDocument(t *testing.T) {
+	_, err := Parse([]byte(minimal + "\n---\n: invalid: [\n"))
+	if err == nil || !strings.Contains(err.Error(), "parse topology:") {
+		t.Fatalf("expected trailing-document parse error, got %v", err)
+	}
+}
+
 func TestValidationCollectsAllProblems(t *testing.T) {
 	doc := `
 apiVersion: bmbox.io/v1alpha1
