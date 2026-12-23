@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testMachine(t *testing.T) *Machine {
@@ -151,6 +152,85 @@ func TestRedfishErrors(t *testing.T) {
 	} {
 		if c, body := do(tc.method, tc.path, tc.body); c != tc.want {
 			t.Errorf("%s %s %s = %d, want %d: %s", tc.method, tc.path, tc.body, c, tc.want, body)
+		}
+	}
+}
+
+func TestRedfishSessions(t *testing.T) {
+	m := testMachine(t)
+	pw := filepath.Join(t.TempDir(), "password")
+	os.WriteFile(pw, []byte("one\n"), 0o600)
+	h := NewRedfish(m, BMCConfig{Username: "admin", PasswordFile: pw})
+	now := time.Now()
+	h.sessions.now = func() time.Time { return now }
+	do := func(method, path, token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" {
+			req.Header.Set("X-Auth-Token", token)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	login := func(password string) (string, string, int) {
+		w := do(http.MethodPost, sessions, "", `{"UserName":"admin","Password":"`+password+`"}`)
+		return w.Header().Get("X-Auth-Token"), w.Header().Get("Location"), w.Code
+	}
+	get := func(token string) int { return do(http.MethodGet, systems, token, "").Code }
+
+	if token, _, c := login("wrong"); c != 401 || token != "" {
+		t.Errorf("wrong password = %d %q", c, token)
+	}
+	if c := do(http.MethodGet, sessions, "", "").Code; c != 401 {
+		t.Errorf("listing sessions without a login = %d", c)
+	}
+	token, uri, c := login("one")
+	if c != 201 || get(token) != 200 || get(token+"x") != 401 {
+		t.Fatalf("login = %d, with token %d", c, get(token))
+	}
+	if w := do(http.MethodGet, uri, token, ""); w.Code != 200 || strings.Contains(w.Body.String(), token) {
+		t.Errorf("session = %d %s", w.Code, w.Body)
+	}
+	// A bad token must not fall back to the password beside it.
+	req := httptest.NewRequest(http.MethodGet, systems, nil)
+	req.SetBasicAuth("admin", "one")
+	req.Header.Set("X-Auth-Token", "bad")
+	w := httptest.NewRecorder()
+	if h.ServeHTTP(w, req); w.Code != 401 {
+		t.Errorf("bad token with a good password = %d", w.Code)
+	}
+	if c := do(http.MethodDelete, uri, token, "").Code; c != 204 || get(token) != 401 {
+		t.Errorf("logout = %d, then %d", c, get(token))
+	}
+
+	token, _, _ = login("one")
+	os.WriteFile(pw, []byte("two\n"), 0o600)
+	if get(token) != 401 {
+		t.Error("a changed password must end sessions")
+	}
+	token, _, _ = login("two")
+	now = now.Add(redfishSessionTimeout + time.Second)
+	if get(token) != 401 {
+		t.Error("an unused session must expire")
+	}
+	for range maxRedfishSessions + 5 {
+		now = now.Add(time.Millisecond)
+		token, _, _ = login("two")
+	}
+	if n := len(h.sessions.ids()); n != maxRedfishSessions || get(token) != 200 {
+		t.Errorf("%d sessions, newest = %d", n, get(token))
+	}
+}
+
+func TestRedfishHardware(t *testing.T) {
+	_, do := redfishServer(t)
+	for path, want := range map[string]string{
+		"/Processors":           `"Members@odata.count":1`,
+		"/Processors/CPU0":      `"TotalThreads":2`,
+		"/SimpleStorage/virtio": `"Name":"n1-disk1"`,
+	} {
+		if c, body := do(http.MethodGet, "/redfish/v1/Systems/1234"+path, ""); c != 200 || !strings.Contains(body, want) {
+			t.Errorf("%s = %d %s", path, c, body)
 		}
 	}
 }

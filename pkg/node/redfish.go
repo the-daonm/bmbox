@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 // Redfish is the node's BMC: the part of the Redfish API that provisioning
@@ -17,10 +18,12 @@ type Redfish struct {
 	m        *Machine
 	username string
 	password func() (string, error)
+	sessions redfishSessions
 }
 
 func NewRedfish(m *Machine, b BMCConfig) *Redfish {
-	return &Redfish{m: m, username: b.Username, password: passwordFrom(b.PasswordFile)}
+	return &Redfish{m: m, username: b.Username, password: passwordFrom(b.PasswordFile),
+		sessions: redfishSessions{byToken: map[[sha256.Size]byte]*redfishSession{}, now: time.Now}}
 }
 
 // passwordFrom reads the BMC password when it is needed, so a changed one
@@ -59,7 +62,7 @@ const (
 
 func (r *Redfish) system() string { return systems + "/" + r.m.cfg.UUID }
 
-// ServeHTTP handles the version document and service root without
+// ServeHTTP handles the version document, service root and logins without
 // authentication, as the Redfish specification asks, and the rest with it.
 func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	path := strings.TrimRight(req.URL.Path, "/")
@@ -71,6 +74,11 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case root:
 		r.get(w, req, r.root())
 		return
+	case sessions:
+		if req.Method == http.MethodPost {
+			r.login(w, req)
+			return
+		}
 	}
 	if !r.authorized(req) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="bmbox"`)
@@ -97,6 +105,22 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			nics = append(nics, path+"/"+n.MAC)
 		}
 		r.get(w, req, collection(path, "EthernetInterfaceCollection", "Ethernet Interface Collection", nics...))
+	case sys + "/Processors":
+		r.get(w, req, collection(path, "ProcessorCollection", "Processor Collection", path+"/CPU0"))
+	case sys + "/Processors/CPU0":
+		r.get(w, req, processorDoc(path, r.m.cfg))
+	case sys + "/SimpleStorage":
+		r.get(w, req, collection(path, "SimpleStorageCollection", "Simple Storage Collection", path+"/virtio"))
+	case sys + "/SimpleStorage/virtio":
+		r.get(w, req, storageDoc(path, r.m.cfg))
+	case sessionService:
+		r.get(w, req, sessionServiceDoc())
+	case sessions:
+		var open []string
+		for _, id := range r.sessions.ids() {
+			open = append(open, sessions+"/"+id)
+		}
+		r.get(w, req, collection(sessions, "SessionCollection", "Session Collection", open...))
 	case managers:
 		r.get(w, req, collection(managers, "ManagerCollection", "Manager Collection", manager))
 	case manager:
@@ -106,6 +130,10 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case enclosure:
 		r.get(w, req, r.chassisDoc())
 	default:
+		if id, ok := strings.CutPrefix(path, sessions+"/"); ok {
+			r.session(w, req, id)
+			return
+		}
 		if mac, ok := strings.CutPrefix(path, sys+"/EthernetInterfaces/"); ok {
 			for _, n := range r.m.cfg.NICs {
 				if strings.EqualFold(n.MAC, mac) {
@@ -120,13 +148,17 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 func (r *Redfish) authorized(req *http.Request) bool {
 	user, pw, ok := req.BasicAuth()
-	if !ok {
+	token := req.Header.Get("X-Auth-Token")
+	if !ok && token == "" {
 		return false
 	}
 	want, err := r.password()
 	if err != nil {
 		log.Printf("BMC password: %v", err)
 		return false
+	}
+	if token != "" {
+		return r.sessions.valid(token, want)
 	}
 	return equal(user, r.username) && equal(pw, want)
 }
@@ -163,7 +195,8 @@ func (r *Redfish) root() object {
 		"Id": "RootService", "Name": "bmbox Redfish Service", "RedfishVersion": "1.6.0",
 		"UUID":    r.m.cfg.UUID,
 		"Systems": link(systems), "Managers": link(managers), "Chassis": link(chassis),
-		"Links": object{},
+		"SessionService": link(sessionService),
+		"Links":          object{"Sessions": link(sessions)},
 	}
 }
 
@@ -206,6 +239,8 @@ func (r *Redfish) systemDoc() object {
 		"ProcessorSummary":   object{"Count": 1, "CoreCount": c.CPUs, "LogicalProcessorCount": c.CPUs, "Status": object{"State": "Enabled", "Health": "OK"}},
 		"MemorySummary":      object{"TotalSystemMemoryGiB": float64(c.MemoryBytes) / (1 << 30), "Status": object{"State": "Enabled", "Health": "OK"}},
 		"EthernetInterfaces": link(sys + "/EthernetInterfaces"),
+		"Processors":         link(sys + "/Processors"),
+		"SimpleStorage":      link(sys + "/SimpleStorage"),
 		"Links":              object{"ManagedBy": []object{link(manager)}, "Chassis": []object{link(enclosure)}},
 		"Actions": object{"#ComputerSystem.Reset": object{
 			"target":                            sys + "/Actions/ComputerSystem.Reset",
@@ -230,6 +265,31 @@ func (r *Redfish) chassisDoc() object {
 		"Status":     object{"State": "Enabled", "Health": "OK"},
 		"PowerState": r.powerState(),
 		"Links":      object{"ComputerSystems": []object{link(r.system())}, "ManagedBy": []object{link(manager)}},
+	}
+}
+
+// processorDoc describes the node's CPUs as QEMU presents them: one thread
+// per core. Ironic does not inspect a system without processors.
+func processorDoc(path string, c Config) object {
+	return object{
+		"@odata.id": path, "@odata.type": "#Processor.v1_3_0.Processor",
+		"Id": "CPU0", "Name": "CPU", "Socket": "CPU0", "ProcessorType": "CPU",
+		"ProcessorArchitecture": "x86", "InstructionSet": "x86-64",
+		"TotalCores": c.CPUs, "TotalThreads": c.CPUs,
+		"Status": object{"State": "Enabled", "Health": "OK"},
+	}
+}
+
+func storageDoc(path string, c Config) object {
+	disks := []object{}
+	for i, d := range c.Disks {
+		disks = append(disks, object{"Name": serialNumber(c.Node, i), "CapacityBytes": d.Size,
+			"Status": object{"State": "Enabled", "Health": "OK"}})
+	}
+	return object{
+		"@odata.id": path, "@odata.type": "#SimpleStorage.v1_2_0.SimpleStorage",
+		"Id": "virtio", "Name": "Virtio disks", "Devices": disks,
+		"Status": object{"State": "Enabled", "Health": "OK"},
 	}
 }
 

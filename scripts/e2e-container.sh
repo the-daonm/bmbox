@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # End-to-end test of the container runtime: BMBOX=bin/bmbox scripts/e2e-container.sh
 # Uses its own lab, "e2ec". Needs sudo, KVM, curl, ipmitool, python3 and Docker or
-# Podman. ipmitool is only a client here, bmbox itself does not use it.
+# Podman. ipmitool is only a client here, bmbox itself does not use it. So is
+# sushy, which is installed with pip in a temporary virtualenv unless
+# E2E_SUSHY_PYTHON is a Python that has it.
 # E2E_KERNEL is the netbooted kernel (default: the host's).
 set -u -o pipefail
 BMBOX=$(realpath "${BMBOX:-bin/bmbox}")
@@ -87,6 +89,10 @@ NEW=$(id)
 check "container was replaced" test "$ID" != "$NEW"
 check "up again changes nothing" bm up -f "$TMP/t2.yaml"
 check "same container" test "$NEW" = "$(id)"
+
+SUSHY_PYTHON=${E2E_SUSHY_PYTHON:-$TMP/venv/bin/python}
+[ -n "${E2E_SUSHY_PYTHON:-}" ] || check "install sushy" bash -c "python3 -m venv '$TMP/venv' && '$TMP/venv/bin/pip' install -q sushy==5.14.0"
+check "Ironic's Redfish library controls the node" "$SUSHY_PYTHON" "$(dirname "$0")/e2e-sushy.py" "$URL" "$CA" admin "$PW"
 
 IPMI_PW=$(python3 -c "import json; print(next(c['password'] for c in json.load(open('$TMP/creds')) if c['node'] == 'n2'))")
 ipmi() { ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin -P "$IPMI_PW" "$@"; }

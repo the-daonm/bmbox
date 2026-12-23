@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Drives a powered-off node's Redfish BMC with sushy, the library of
+OpenStack Ironic, the way Ironic's redfish driver does.
+
+usage: e2e-sushy.py SYSTEM_URL CA_FILE USERNAME PASSWORD
+"""
+import sys
+import time
+from urllib.parse import urlsplit
+
+import sushy
+
+url, ca, username, password = sys.argv[1:]
+parts = urlsplit(url)
+base = f"{parts.scheme}://{parts.netloc}"
+
+
+def expect(what, got, want):
+    if got != want:
+        sys.exit(f"{what}: got {got!r}, want {want!r}")
+    print(f"ok: {what}: {got!r}")
+
+
+try:
+    sushy.Sushy(base, username=username, password="wrong", verify=ca).get_system_collection().get_members()
+    sys.exit("a wrong password was accepted")
+except sushy.exceptions.AccessError:
+    print("ok: a wrong password is refused")
+
+# Sessions only: the default falls back to basic authentication silently.
+auth = sushy.auth.SessionAuth(username, password)
+with auth:
+    system = sushy.Sushy(base, auth=auth, verify=ca).get_system(parts.path)
+
+    # What Ironic's hardware inspection reads.
+    expect("memory (GiB)", system.memory_summary.size_gib, 1)
+    cpus = system.processors.get_members()
+    expect("CPU types", [c.processor_type for c in cpus], [sushy.ProcessorType.CPU])
+    expect("CPU threads", system.processors.summary.count, 2)
+    expect("disks (GiB)", [b >> 30 for b in system.simple_storage.disks_sizes_bytes], [20])
+    expect("NICs", len(system.ethernet_interfaces.summary), 1)
+    expect("managers", len(system.managers), 1)
+
+    def power(reset, want):
+        system.reset_system(reset)
+        for _ in range(20):
+            system.refresh()
+            if system.power_state == want:
+                break
+            time.sleep(0.5)
+        expect(f"power after {reset.value}", system.power_state, want)
+
+    def boot():
+        system.refresh()
+        return system.boot.enabled, system.boot.target
+
+    system.set_system_boot_options(sushy.BOOT_SOURCE_TARGET_PXE, enabled=sushy.BOOT_SOURCE_ENABLED_ONCE)
+    expect("one-time boot", boot(), (sushy.BOOT_SOURCE_ENABLED_ONCE, sushy.BOOT_SOURCE_TARGET_PXE))
+    expect("boot mode", system.boot.mode, sushy.BOOT_SOURCE_MODE_UEFI)
+    power(sushy.RESET_ON, sushy.PowerState.ON)
+    expect("one-time boot is used up", boot()[0], sushy.BOOT_SOURCE_ENABLED_DISABLED)
+    system.set_system_boot_options(
+        sushy.BOOT_SOURCE_TARGET_HDD, enabled=sushy.BOOT_SOURCE_ENABLED_CONTINUOUS, mode=sushy.BOOT_SOURCE_MODE_UEFI)
+    expect("persistent boot", boot(), (sushy.BOOT_SOURCE_ENABLED_CONTINUOUS, sushy.BOOT_SOURCE_TARGET_HDD))
+    power(sushy.RESET_FORCE_RESTART, sushy.PowerState.ON)
+    power(sushy.RESET_FORCE_OFF, sushy.PowerState.OFF)
+    system.set_system_boot_options(enabled=sushy.BOOT_SOURCE_ENABLED_DISABLED)
+    expect("default boot again", boot()[0], sushy.BOOT_SOURCE_ENABLED_DISABLED)

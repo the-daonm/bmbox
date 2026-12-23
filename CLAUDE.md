@@ -18,11 +18,12 @@ must keep working until it is removed.
 |---|---|
 | Runtime interface (`pkg/engine/runtime.go`) | done |
 | Node container, image, disks, console (`pkg/node`, `pkg/container`) | done |
-| Built-in Redfish: power, boot device, TLS (`pkg/node/redfish.go`) | done |
+| Built-in Redfish: power, boot device, TLS, sessions (`pkg/node/redfish*.go`) | done |
 | dnsmasq and iPXE from the node image (`pkg/engine/dhcp.go`) | done |
 | Built-in IPMI over `lanplus`: power and boot device (`pkg/node/ipmi.go`) | done |
-| CI against real clients: `ipmitool` (done), Ironic's `sushy`, Metal3 or Tinkerbell | next |
-| Podman in CI, published and signed images | to do |
+| CI against real clients: `ipmitool` and Ironic's `sushy` | done |
+| CI against a whole stack: Ironic, Metal3 or Tinkerbell installing an OS | to do |
+| Podman in CI, published and signed images | next |
 | Redfish virtual media, IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 
