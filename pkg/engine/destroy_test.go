@@ -141,7 +141,7 @@ kind: Topology
 metadata: {name: lab1}
 spec:
   networks:
-    - {name: pxe, bridge: bmb-lab1-pxe-new}
+    - {name: pxe, bridge: bmb-lab1-new}
   nodes:
     - {name: a, boot: [disk], nics: [{network: pxe}]}
 `))
@@ -149,9 +149,9 @@ spec:
 		t.Fatal(err)
 	}
 	st := &workspace.LabState{Networks: []workspace.NetworkState{{
-		Name: "pxe", Bridge: "bmb-lab1-pxe-old", Created: true, External: true,
+		Name: "pxe", Bridge: "bmb-lab1-old", Created: true, External: true,
 	}}}
-	host := discovered{bridges: map[string]string{"pxe": "bmb-lab1-pxe-host"}}
+	host := discovered{bridges: map[string]string{"pxe": "bmb-lab1-host"}}
 
 	p := planDestroy("lab1", topo, st, host)
 	got := map[string]workspace.NetworkState{}
@@ -161,13 +161,13 @@ spec:
 	if len(got) != 3 {
 		t.Fatalf("planned networks = %+v", p.networks)
 	}
-	if !got["bmb-lab1-pxe-old"].External {
+	if !got["bmb-lab1-old"].External {
 		t.Fatal("stale network must remain external from prior state")
 	}
-	if got["bmb-lab1-pxe-new"].External {
+	if got["bmb-lab1-new"].External {
 		t.Fatal("current topology external=false must override stale external=true")
 	}
-	if got["bmb-lab1-pxe-host"].External {
+	if got["bmb-lab1-host"].External {
 		t.Fatal("discovered host network must not inherit stale external=true")
 	}
 }
