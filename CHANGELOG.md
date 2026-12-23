@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Fixed
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- `bmbox setup`, `up`, and `doctor` now report malformed or unreadable
+  remembered tool paths instead of silently treating them as empty.
 - `bmbox up` no longer silently replaces unreadable BMC passwords or a
   damaged/incomplete Redfish CA identity.
 - Workspace, netboot and systemd atomic writes now use unique temporary files,
