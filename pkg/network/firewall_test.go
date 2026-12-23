@@ -18,6 +18,16 @@ func newFake() *fakeIPTables {
 
 func (f *fakeIPTables) run(_ string, args ...string) (string, error) {
 	fail := errors.New("iptables: " + strings.Join(args, " "))
+	if len(args) == 1 && args[0] == "-S" {
+		var out strings.Builder
+		for chain, rules := range f.chains {
+			out.WriteString("-N " + chain + "\n")
+			for _, rule := range rules {
+				out.WriteString("-A " + chain + " " + rule + "\n")
+			}
+		}
+		return out.String(), nil
+	}
 	op, chain := args[0], args[1]
 	rules, ok := f.chains[chain]
 	spec := strings.Join(args[2:], " ")
@@ -64,6 +74,82 @@ func (f *fakeIPTables) run(_ string, args ...string) (string, error) {
 		f.chains[chain] = slices.Delete(rules, i, i+1)
 	}
 	return "", nil
+}
+
+func TestFirewallTreatsAbsentChainAsEmpty(t *testing.T) {
+	fake := newFake()
+	fw := &Firewall{bins: []string{"iptables"}, run: fake.run}
+
+	if rules, err := fw.LabRules("lab1"); err != nil || len(rules) != 0 {
+		t.Fatalf("LabRules without bmbox chain = %v, %v", rules, err)
+	}
+	if removed, err := fw.Remove(func(string) bool { return true }); err != nil || len(removed) != 0 {
+		t.Fatalf("Remove without bmbox chain = %v, %v", removed, err)
+	}
+}
+
+func TestFirewallInspectionErrorsAreReported(t *testing.T) {
+	permissionErr := errors.New("iptables: permission denied")
+	f := &Firewall{
+		bins: []string{"iptables"},
+		run: func(_ string, args ...string) (string, error) {
+			if len(args) == 1 && args[0] == "-S" || len(args) == 2 && args[0] == "-S" && args[1] == ForwardChain {
+				return "", permissionErr
+			}
+			return "", nil
+		},
+	}
+
+	if _, err := f.LabRules("lab1"); !errors.Is(err, permissionErr) {
+		t.Fatalf("LabRules error = %v, want permission error", err)
+	}
+	if _, err := f.Remove(func(string) bool { return true }); !errors.Is(err, permissionErr) {
+		t.Fatalf("Remove error = %v, want permission error", err)
+	}
+}
+
+func TestFirewallReportsFailureWhenExistingChainCannotBeInspected(t *testing.T) {
+	inspectErr := errors.New("iptables: could not inspect chain")
+	f := &Firewall{
+		bins: []string{"iptables"},
+		run: func(_ string, args ...string) (string, error) {
+			if len(args) == 2 && args[0] == "-S" && args[1] == ForwardChain {
+				return "", inspectErr
+			}
+			if len(args) == 1 && args[0] == "-S" {
+				return "-N " + ForwardChain + "\n", nil
+			}
+			return "", nil
+		},
+	}
+
+	if _, err := f.LabRules("lab1"); !errors.Is(err, inspectErr) {
+		t.Fatalf("LabRules error = %v, want inspection error", err)
+	}
+}
+
+func TestRemoveChainReportsFailureInspectingForwardRules(t *testing.T) {
+	checkErr := errors.New("iptables: could not check jump")
+	listErr := errors.New("iptables: could not list FORWARD")
+	f := &Firewall{
+		bins: []string{"iptables"},
+		run: func(_ string, args ...string) (string, error) {
+			if len(args) == 2 && args[0] == "-S" && args[1] == ForwardChain {
+				return "-N " + ForwardChain + "\n", nil
+			}
+			if len(args) == 2 && args[0] == "-S" && args[1] == "FORWARD" {
+				return "", listErr
+			}
+			if len(args) > 0 && args[0] == "-C" {
+				return "", checkErr
+			}
+			return "", nil
+		},
+	}
+
+	if _, err := f.Remove(func(string) bool { return true }); !errors.Is(err, checkErr) || !errors.Is(err, listErr) {
+		t.Fatalf("Remove error = %v, want both check and listing errors", err)
+	}
 }
 
 func TestFirewallLifecycle(t *testing.T) {
