@@ -26,8 +26,17 @@ spec:
 YAML
 }
 topo 1 >"$TMP/t.yaml"; topo 2 >"$TMP/t2.yaml"
+pass=0
 fail=0
-check() { local d=$1; shift; if "$@" >"$TMP/out" 2>&1; then echo "PASS  $d"; else echo "FAIL  $d"; tail -5 "$TMP/out" | sed 's/^/      /'; fail=1; fi; }
+check() {
+	local d=$1; shift
+	if "$@" >"$TMP/out" 2>&1; then
+		echo "PASS  $d"; pass=$((pass + 1))
+	else
+		echo "FAIL  $d"; fail=$((fail + 1))
+		{ tail -5 "$TMP/out"; echo "container log:"; sudo "$ENGINE" logs --tail 10 $N 2>&1; } | sed 's/^/      /'
+	fi
+}
 wait_for() { for _ in $(seq "$1"); do "${@:2}" && return 0; sleep 1; done; return 1; }
 id() { sudo "$ENGINE" inspect -f '{{.Id}}' $N 2>/dev/null; }
 
@@ -56,4 +65,5 @@ check "up again changes nothing" bm up -f "$TMP/t2.yaml"
 check "same container" test "$NEW" = "$(id)"
 check "destroy" bm destroy --lab $LAB
 check "no container, disk or bridge left" bash -c "! sudo $ENGINE inspect $N && ! sudo test -e /var/lib/bmbox/disks/$LAB && ! ip link show bmb-$LAB-pxe"
-exit $fail
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]
