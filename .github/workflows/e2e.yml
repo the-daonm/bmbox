@@ -5,7 +5,7 @@ name: e2e
 
 on:
   push:
-    branches: [main, daonm/dev] # pull requests share their base's cache
+    branches: [main] # pull requests share their base's cache
   pull_request:
   workflow_dispatch:
 
