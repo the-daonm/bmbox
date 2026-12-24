@@ -2,6 +2,10 @@
 
 ## Requirements
 
+These are for the default libvirt runtime. The experimental
+[container runtime](container.md) needs only KVM, systemd and Docker or Podman,
+and no `bmbox setup`.
+
 - Linux on x86_64 with KVM (`/dev/kvm`) and systemd
 - libvirt (`qemu:///system`), QEMU and OVMF
 - For BMCs: Python 3 (bmbox installs sushy-tools and virtualbmc itself)

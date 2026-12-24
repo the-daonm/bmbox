@@ -47,8 +47,10 @@ nav:
   - Getting started:
       - Install: install.md
       - Quick start: quickstart.md
+      - Container runtime: container.md
       - Existing Ironic: ironic.md
   - Reference:
+      - Architecture: architecture.md
       - Commands: commands.md
       - Topology: topology.md
       - BMCs: bmcs.md
