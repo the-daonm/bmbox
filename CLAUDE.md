@@ -24,7 +24,7 @@ must keep working until it is removed.
 | CI against real clients: `ipmitool` and Ironic's `sushy` | done |
 | CI against a whole stack: Ironic installing an OS over PXE and virtual media (`scripts/e2e-ironic.sh`) | done |
 | Podman in CI | done |
-| Signed node image published with releases (`release.yml`) | done, first published by the next tag |
+| Signed node image published with releases (`release.yml`) | done, since v0.2.0 |
 | Redfish virtual media (`pkg/node/media.go`) | done |
 | CI: Metal3 inspecting, installing and cleaning a node (`scripts/e2e-metal3.sh`) | done |
 | Guide and example: bmbox nodes in an existing Ironic (`docs/ironic.md`) | done |

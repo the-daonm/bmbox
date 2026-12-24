@@ -47,6 +47,9 @@ node1  redfish  admin     q7XkM2pR9vTb3nWc  https://127.0.0.1:8300/redfish/v1/Sy
 - **One BMC per node.** Redfish (sushy-tools) over HTTPS, or IPMI
   (virtualbmc). Each BMC only controls its own node. Passwords are generated
   unless you set them.
+- **Little on the host.** With the experimental
+  [container runtime](container.md), a lab needs only KVM, systemd and Docker
+  or Podman: no libvirt and no Python. See the [architecture](architecture.md).
 - **Networks.** Linux bridges, optional host address, DHCP with fixed
   addresses, and netboot of a kernel and initrd or your own iPXE script.
   Existing bridges, such as an Ironic provisioning network, can be attached

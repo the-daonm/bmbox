@@ -5,8 +5,10 @@ Everything except names has a default.
 | Field | Default | Meaning |
 |---|---|---|
 | `metadata.name` | required | Lab name, prefix of everything bmbox creates |
+| `spec.runtime` | `libvirt` | `libvirt` or `container` (see [container runtime](container.md)) |
+| `spec.image` | published with the release | Node image, with `runtime: container` |
 | `spec.defaults` | 2 CPUs, 4 GiB, one 20 GiB disk, boot `[network, disk]` | Node defaults |
-| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool) |
+| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool). `/var/lib/bmbox/disks/<lab>` with `runtime: container` |
 | `spec.uefi.loader`, `varsTemplate` | asked from libvirt | OVMF images |
 | `spec.autostart` | `true` | Bring the lab back when the host boots |
 | `networks[].bridge` | `bmb-<lab>-<net>` | Bridge name |

@@ -163,7 +163,7 @@ Everything except names has a default. See
 | `spec.runtime` | `libvirt` | `libvirt` or `container` |
 | `spec.image` | published with the release | Node image, with `runtime: container` |
 | `spec.defaults` | 2 CPUs, 4 GiB, one 20 GiB disk, boot `[network, disk]` | Node defaults |
-| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool) |
+| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool). `/var/lib/bmbox/disks/<lab>` with `runtime: container` |
 | `spec.uefi.loader`, `varsTemplate` | asked from libvirt | OVMF images |
 | `spec.autostart` | `true` | Bring the lab back when the host boots |
 | `networks[].bridge` | `bmb-<lab>-<net>` | Bridge name |
@@ -189,7 +189,10 @@ spec:
   runtime: container   # default: libvirt
 ```
 
-Each node is a Docker or Podman container holding its own QEMU and a Redfish
+![Architecture of the container runtime](docs/images/architecture.svg)
+
+The [architecture page](https://the-daonm.github.io/bmbox/architecture/)
+explains the parts. Each node is a Docker or Podman container holding its own QEMU and a Redfish
 or IPMI BMC built into bmbox. DHCP and netboot run in one more container per lab, from
 the same image, which holds dnsmasq and iPXE. The host only needs KVM, systemd
 and Docker or Podman: `bmbox setup` is not needed, and does not install a
