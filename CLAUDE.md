@@ -43,11 +43,9 @@ Rules for the container runtime:
 
 ## Branches
 
-- `daonm/dev`: option C is built here. Branch from it, open pull requests to it.
-- `develop`: contributions from the team. Their pull requests go here.
-- `main`: releases. Do not merge into it unless asked.
-
-Merge `develop` into `daonm/dev` with a merge commit, not squash.
+`main` is the only long-lived branch: work and contributions go there, and
+releases are tags on it. `develop` and `daonm/dev` were removed with v0.2.0.
+Create a branch when one is needed, and delete it once merged.
 
 ## Checks
 
