@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Added
 - `spec.runtime: container` (experimental): each node is a Docker or Podman
   container with its own QEMU and a Redfish or IPMI BMC built into bmbox,
@@ -101,5 +103,6 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/the-daonm/bmbox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/the-daonm/bmbox/releases/tag/v0.1.0
