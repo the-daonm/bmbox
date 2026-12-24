@@ -51,7 +51,8 @@ node1  redfish  admin     q7XkM2pR9vTb3nWc  https://127.0.0.1:8300/redfish/v1/Sy
   history.
 - **One BMC per node.** Redfish (sushy-tools) over HTTPS, or IPMI
   (virtualbmc). Each BMC only controls its own node. Passwords are generated
-  unless you set them.
+  unless you set them. See the [BMC guide](docs/bmcs.md) for credential and
+  endpoint examples.
 - **Networks.** Linux bridges, optional host address, DHCP with fixed
   addresses, and netboot of a kernel and initrd or your own iPXE script.
   Existing bridges, such as an Ironic provisioning network, can be attached
@@ -103,8 +104,10 @@ sudo bmbox doctor    # KVM, libvirt, firmware, tools, labs: what is missing and 
 `setup` only installs what is missing and can be run again. It puts
 sushy-tools and virtualbmc, at the versions bmbox is tested with, in a
 virtualenv under `/var/lib/bmbox/tools/venv`, and remembers every tool
-path. Install bmbox in a system path such as `/usr/local/bin`, because the
-boot units run that binary.
+path. If the saved `tools.json` becomes unreadable or malformed, bmbox
+reports the error rather than discarding the remembered paths; repair it or
+move it aside before running `setup` again. Install bmbox in a system path
+such as `/usr/local/bin`, because the boot units run that binary.
 
 ## Quick start
 
@@ -157,8 +160,10 @@ Everything except names has a default. See
 | Field | Default | Meaning |
 |---|---|---|
 | `metadata.name` | required | Lab name, prefix of everything bmbox creates |
+| `spec.runtime` | `libvirt` | `libvirt` or `container` |
+| `spec.image` | published with the release | Node image, with `runtime: container` |
 | `spec.defaults` | 2 CPUs, 4 GiB, one 20 GiB disk, boot `[network, disk]` | Node defaults |
-| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool) |
+| `spec.storage.path` | `/var/lib/libvirt/bmbox/<lab>` | Disks and NVRAM (a libvirt `dir` pool). `/var/lib/bmbox/disks/<lab>` with `runtime: container` |
 | `spec.uefi.loader`, `varsTemplate` | asked from libvirt | OVMF images |
 | `spec.autostart` | `true` | Bring the lab back when the host boots |
 | `networks[].bridge` | `bmb-<lab>-<net>` | Bridge name |
@@ -174,6 +179,36 @@ Everything except names has a default. See
 | `nodes[].bmc.password` / `passwordFile` / `passwordEnv` | generated | See [BMCs](#bmcs) |
 | `nodes[].bmc.tls` | `true` for Redfish | Serve Redfish over HTTPS |
 
+## Container runtime (experimental)
+
+With `runtime: container`, bmbox does not use libvirt, sushy-tools or
+virtualbmc:
+
+```yaml
+spec:
+  runtime: container   # default: libvirt
+```
+
+![Architecture of the container runtime](docs/images/architecture.svg)
+
+The [architecture page](https://the-daonm.github.io/bmbox/architecture/)
+explains the parts. Each node is a Docker or Podman container holding its own QEMU and a Redfish
+or IPMI BMC built into bmbox. DHCP and netboot run in one more container per lab, from
+the same image, which holds dnsmasq and iPXE. The host only needs KVM, systemd
+and Docker or Podman: `bmbox setup` is not needed, and does not install a
+container engine. The first `up` pulls the image published with
+the release, whose digest is fixed in the binary, or builds it if it cannot; a
+bmbox you built yourself always builds it. A `spec.image` of your own
+must have QEMU, OVMF, dnsmasq and iPXE where Debian installs them.
+
+With both installed, bmbox uses Docker; set `BMBOX_CONTAINER_ENGINE=podman` for
+the first `up` to use Podman. Later commands find the lab there by themselves.
+
+Containers use the host's network with `NET_ADMIN`, to reach the lab
+bridges: they are packaging, not a security boundary. Restarting the
+container engine can power nodes off; run `up` again afterwards. To
+change `runtime` for an existing lab, destroy it first.
+
 ## BMCs
 
 Each node with a `bmc` gets its own emulated BMC, running as the systemd
@@ -183,15 +218,21 @@ unit `bmbox-<lab>-<node>-bmc.service`:
   HTTPS with a certificate from bmbox's CA. Trust
   `/var/lib/bmbox/ca/ca.crt` (one CA per host, for every lab), or set
   `tls: false` for plain HTTP. `up` reissues certificates before they
-  expire.
+  expire. If the stored CA certificate or key is damaged or missing, `up`
+  stops instead of silently replacing the CA and invalidating clients' trust;
+  restore the matching pair from a backup.
 - **IPMI** (virtualbmc) speaks IPMI 2.0 (`lanplus`). Passwords are limited
   to 20 characters.
 
 Passwords: without one in the topology, `up` generates a random password per
 node and keeps it. `passwordFile: /path` or `passwordEnv: VAR` keep it out of
 the topology. The value is stored too, so a later `up` without the variable
-(at boot, for instance) keeps working. `sudo bmbox credentials` shows them.
-BMCs listen on `127.0.0.1` unless `address` says otherwise.
+(at boot, for instance) keeps working. An unreadable or empty stored password
+is reported instead of silently generating a replacement; provide a new
+password explicitly to recover. `sudo bmbox credentials` shows them. BMCs
+listen on `127.0.0.1` unless `address` says otherwise. Explicit ports can be
+reused when BMCs bind distinct addresses; duplicate or wildcard-conflicting
+bindings are rejected.
 
 ## DHCP and netboot
 

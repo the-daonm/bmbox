@@ -7,9 +7,53 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+### Added
+- `spec.runtime: container` (experimental): each node is a Docker or Podman
+  container with its own QEMU and a Redfish or IPMI BMC built into bmbox,
+  without libvirt, sushy-tools or virtualbmc. The lab's dnsmasq runs in a
+  container too, with iPXE from the node image, so the host needs only KVM,
+  systemd and a container engine. Its Redfish BMC also takes session logins
+  and lists processors and disks, for Tinkerbell and for Ironic's hardware
+  inspection, and has a virtual CD drive that boots ISO images by URL
+  (virtual media). `BMBOX_CONTAINER_ENGINE` picks Docker or Podman when a lab is
+  created, and later commands use the same one. Releases pull a signed node
+  image from `ghcr.io/the-daonm/bmbox-node`, pinned by digest, and build it
+  when they cannot.
+- `bmbox doctor` checks for Docker or Podman, and only warns about a missing
+  libvirt when labs can run in containers.
+
+### Changed
+- Expanded contributor onboarding and BMC documentation with fork/PR steps,
+  safer credential examples, and network exposure guidance.
+- IPMI user names longer than the 16 characters IPMI allows are refused.
+
 ### Fixed
+- The lab's dnsmasq no longer overwrites the PID file of the host's own
+  dnsmasq.
 - `bmbox doctor` no longer warns that iPXE needs dnsmasq when dnsmasq is
   only known from the remembered tool paths.
+- `bmbox up` now reports corrupt or incompatible previous lab state instead
+  of silently replacing it and losing recovery history.
+- `bmbox destroy` no longer restores shared sysctls when another lab's state
+  cannot be read, preventing an unsafe restore decision.
+- Destroy plans now preserve stale network bridges while applying the current
+  topology's external/bridge settings, so renamed or converted networks are cleaned safely.
+- `bmbox status` now reports DHCP lease-file read errors instead of silently
+  showing nodes with no IP address.
+- Topologies may reuse an explicit BMC port on distinct bind addresses while
+  still rejecting duplicate or wildcard-conflicting listeners.
+- Topology parsing now rejects extra YAML documents instead of silently
+  ignoring them.
+- Firewall rule discovery and cleanup now report inspection errors instead
+  of treating inaccessible rules as an empty chain.
+- `bmbox setup`, `up`, and `doctor` now report malformed or unreadable
+  remembered tool paths instead of silently treating them as empty.
+- `bmbox up` no longer silently replaces unreadable BMC passwords or a
+  damaged/incomplete Redfish CA identity.
+- Workspace, netboot and systemd atomic writes now use unique temporary files,
+  preventing concurrent writes from corrupting or racing to rename shared temp files.
 
 ## [0.1.0] - 2026-10-26
 
@@ -59,5 +103,6 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/the-daonm/bmbox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/the-daonm/bmbox/releases/tag/v0.1.0

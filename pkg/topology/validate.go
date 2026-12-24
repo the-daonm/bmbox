@@ -25,6 +25,7 @@ const (
 	minMTU, maxMTU = 68, 65535
 	// maxIPMIPassword is what IPMI 2.0 carries (bmc.MaxIPMIPassword).
 	maxIPMIPassword = 20
+	maxIPMIUsername = 16
 )
 
 // ValidationError collects every problem found in a topology so the user can
@@ -57,7 +58,7 @@ func (v *validator) name(path, s string, maxLen int) {
 
 // reservedLabNames are entries of bmbox's data directory (/var/lib/bmbox)
 // that are not labs: per-lab netboot data lives in /var/lib/bmbox/<lab>.
-var reservedLabNames = map[string]bool{"labs": true, "tools": true, "ca": true}
+var reservedLabNames = map[string]bool{"labs": true, "tools": true, "ca": true, "disks": true}
 
 func (v *validator) labName(path, s string) {
 	v.name(path, s, maxLabNameLen)
@@ -104,6 +105,7 @@ func (t *Topology) Validate() error {
 	}
 	v.labName("metadata.name", t.Metadata.Name)
 
+	t.validateRuntime(v)
 	if !filepath.IsAbs(t.Spec.Storage.Path) {
 		v.addf("spec.storage.path", "must be an absolute path, got %q", t.Spec.Storage.Path)
 	}
@@ -123,6 +125,28 @@ func (t *Topology) Validate() error {
 		return &ValidationError{Problems: v.problems}
 	}
 	return nil
+}
+
+func (t *Topology) validateRuntime(v *validator) {
+	s := &t.Spec
+	switch s.Runtime {
+	case RuntimeLibvirt:
+		if s.Image != "" {
+			v.addf("spec.image", "needs runtime: %s", RuntimeContainer)
+		}
+	case RuntimeContainer:
+		if s.UEFI != (UEFI{}) {
+			v.addf("spec.uefi", "cannot be set with runtime %s: the firmware comes with the image", RuntimeContainer)
+		}
+		if strings.ContainsAny(s.Storage.Path, ",\"") {
+			v.addf("spec.storage.path", "must not contain ',' or '\"' with runtime %s", RuntimeContainer)
+		}
+		if strings.HasPrefix(s.Image, "-") || strings.ContainsAny(s.Image, " \t\n") {
+			v.addf("spec.image", "%q is not an image name", s.Image)
+		}
+	default:
+		v.addf("spec.runtime", "unknown runtime %q (want %q or %q)", s.Runtime, RuntimeLibvirt, RuntimeContainer)
+	}
 }
 
 func (t *Topology) validateNetworks(v *validator) {
@@ -243,6 +267,11 @@ func (t *Topology) validateNetboot(v *validator) {
 	}
 }
 
+type bmcBinding struct {
+	address netip.Addr
+	node    string
+}
+
 func (t *Topology) validateNodes(v *validator) {
 	if len(t.Spec.Nodes) == 0 {
 		v.addf("spec.nodes", "at least one node is required")
@@ -250,7 +279,7 @@ func (t *Topology) validateNodes(v *validator) {
 	names := map[string]bool{}
 	macs := map[string]string{}
 	ips := map[netip.Addr]string{}
-	bmcPorts := map[int]string{}
+	bmcPorts := map[int][]bmcBinding{}
 
 	for i, n := range t.Spec.Nodes {
 		path := fmt.Sprintf("spec.nodes[%d]", i)
@@ -342,6 +371,9 @@ func (t *Topology) validateNodes(v *validator) {
 			if b.Type == BMCIPMI && b.UseTLS() {
 				v.addf(path+".bmc.tls", "is for Redfish BMCs only (IPMI has no TLS)")
 			}
+			if b.Type == BMCIPMI && len(b.Username) > maxIPMIUsername {
+				v.addf(path+".bmc.username", "is longer than the %d characters IPMI allows", maxIPMIUsername)
+			}
 			if b.Type == BMCIPMI && len(b.Password) > maxIPMIPassword {
 				v.addf(path+".bmc.password", "is longer than the %d characters IPMI allows", maxIPMIPassword)
 			}
@@ -349,10 +381,16 @@ func (t *Topology) validateNodes(v *validator) {
 				v.addf(path+".bmc.port", "%d is not a valid port", b.Port)
 			}
 			if b.Port != 0 {
-				if other, ok := bmcPorts[b.Port]; ok {
-					v.addf(path+".bmc.port", "port %d already used by node %q", b.Port, other)
+				addr, err := netip.ParseAddr(b.Address)
+				if err == nil {
+					for _, other := range bmcPorts[b.Port] {
+						if other.address == addr || other.address.IsUnspecified() || addr.IsUnspecified() {
+							v.addf(path+".bmc.port", "port %d on address %s conflicts with node %q", b.Port, addr, other.node)
+							break
+						}
+					}
+					bmcPorts[b.Port] = append(bmcPorts[b.Port], bmcBinding{address: addr, node: n.Name})
 				}
-				bmcPorts[b.Port] = n.Name
 			}
 		}
 	}

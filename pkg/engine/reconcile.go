@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/the-daonm/bmbox/pkg/hypervisor"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
 	"github.com/the-daonm/bmbox/pkg/topology"
+	"github.com/the-daonm/bmbox/pkg/workspace"
 )
 
 // orphans are resources bmbox created for the lab that the topology no
@@ -22,7 +22,7 @@ type orphans struct {
 	volumes []string
 	bridges map[string]string // network -> bridge
 	rules   map[string]string // network -> bridge of a FORWARD rule
-	dhcp    string            // dnsmasq unit of a lab with no DHCP network left
+	dhcp    string            // dnsmasq unit or container of a lab with no DHCP network left
 }
 
 func (o orphans) empty() bool {
@@ -42,6 +42,10 @@ func findOrphans(t *topology.Topology, d discovered, poolVolumes []string) orpha
 			expected[DiskVolumeName(n.Name, i)] = true
 		}
 		expected[NVRAMVolumeName(n.Name)] = true
+		expected[StateVolumeName(n.Name)] = true
+		for _, v := range MediaVolumeNames(n.Name) {
+			expected[v] = true
+		}
 		nodes = append(nodes, n.Name)
 	}
 	for _, n := range d.nodes {
@@ -79,11 +83,11 @@ func findOrphans(t *topology.Topology, d discovered, poolVolumes []string) orpha
 	return o
 }
 
-// stopNetboot stops the lab's dnsmasq unit (if any) and removes its config,
+// stopNetboot stops the lab's dnsmasq (if any) and removes its config,
 // leases and TFTP root.
-func stopNetboot(ctx context.Context, sd *systemd.Manager, lab, unit string) error {
-	if unit != "" {
-		if err := sd.Stop(ctx, unit); err != nil {
+func stopNetboot(ctx context.Context, h dhcpHost, lab, name string) error {
+	if name != "" {
+		if err := h.Stop(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -91,14 +95,15 @@ func stopNetboot(ctx context.Context, sd *systemd.Manager, lab, unit string) err
 }
 
 // reconcile reports orphans, and removes them when opt.Prune is set.
-func reconcile(ctx context.Context, t *topology.Topology, hv *hypervisor.Client, sd *systemd.Manager,
+func reconcile(ctx context.Context, t *topology.Topology, rt nodeRuntime, sd *systemd.Manager,
 	opt Options, log func(string, ...any)) error {
 	lab := t.Metadata.Name
-	d, err := discover(ctx, lab, hv, sd)
+	d, err := discover(ctx, lab, rt, sd)
 	if err != nil {
 		return err
 	}
-	vols, err := hv.PoolVolumes(t.PoolName())
+	pool := workspace.PoolState{Name: t.PoolName(), Path: t.Spec.Storage.Path}
+	vols, err := rt.Volumes(pool)
 	if err != nil {
 		return err
 	}
@@ -133,7 +138,7 @@ func reconcile(ctx context.Context, t *topology.Topology, hv *hypervisor.Client,
 	log("==> Pruning resources no longer in topology")
 	var errs []error
 	if o.dhcp != "" {
-		if err := stopNetboot(ctx, sd, lab, o.dhcp); err != nil {
+		if err := stopNetboot(ctx, dhcpHostOf(rt, sd), lab, o.dhcp); err != nil {
 			errs = append(errs, err)
 		} else {
 			log("    dhcp    %s stopped", o.dhcp)
@@ -147,13 +152,13 @@ func reconcile(ctx context.Context, t *topology.Topology, hv *hypervisor.Client,
 		log("    bmc     %s stopped", n)
 	}
 	for _, n := range o.nodes {
-		if _, err := hv.DeleteNode(lab, n, t.DomainName(n)); err != nil {
+		if _, err := rt.DeleteNode(lab, n); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		log("    node    %s undefined", n)
+		log("    node    %s removed", n)
 	}
-	if err := hv.DeleteVolumes(t.PoolName(), o.volumes); err != nil {
+	if err := rt.DeleteVolumes(pool, o.volumes); err != nil {
 		errs = append(errs, err)
 	} else {
 		for _, v := range o.volumes {

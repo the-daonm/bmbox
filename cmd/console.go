@@ -112,5 +112,8 @@ func powerOnHint(domain, node string, st *workspace.LabState) string {
 			}
 		}
 	}
+	if st != nil && st.Runtime == topology.RuntimeContainer {
+		return fmt.Sprintf("sudo curl --unix-socket %s -X POST http://node/reset/On", engine.ControlSocket(st.Lab, node))
+	}
 	return "sudo virsh start " + domain
 }

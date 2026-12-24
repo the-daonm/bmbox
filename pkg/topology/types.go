@@ -22,6 +22,12 @@ type Metadata struct {
 }
 
 type Spec struct {
+	// Runtime is what runs the nodes: "libvirt" (default), domains of the
+	// host's libvirt, or "container", one container per node with its own
+	// QEMU and BMC.
+	Runtime string `yaml:"runtime"`
+	// Image replaces the node image bmbox builds, with runtime container.
+	Image    string       `yaml:"image"`
 	Defaults NodeDefaults `yaml:"defaults"`
 	Storage  Storage      `yaml:"storage"`
 	UEFI     UEFI         `yaml:"uefi"`
@@ -144,6 +150,9 @@ func (b *BMC) UseTLS() bool { return b.TLS != nil && *b.TLS }
 const (
 	BootNetwork = "network"
 	BootDisk    = "disk"
+
+	RuntimeLibvirt   = "libvirt"
+	RuntimeContainer = "container"
 
 	BMCRedfish = "redfish"
 	BMCIPMI    = "ipmi"

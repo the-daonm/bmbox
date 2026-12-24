@@ -1,12 +1,83 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/the-daonm/bmbox/pkg/topology"
 	"github.com/the-daonm/bmbox/pkg/workspace"
 )
+
+func TestLoadPreviousStateRejectsCorruptState(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(ws.LabDir("lab1"), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPreviousState(ws, "lab1"); err == nil || !strings.Contains(err.Error(), "load previous state") {
+		t.Fatalf("corrupt state should fail before topology is replaced, got %v", err)
+	}
+}
+
+func TestOtherLabNeedsSafelyRejectsCorruptState(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab2"}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(ws.LabDir("lab2"), "state.json")
+	if err := os.WriteFile(statePath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	needed, err := otherLabNeeds(ws, "lab1", "net/ipv4/ip_forward")
+	if err == nil || needed {
+		t.Fatalf("corrupt other lab state = needed %v, err %v", needed, err)
+	}
+}
+
+func TestOtherLabNeedsDetectsSharedSysctl(t *testing.T) {
+	t.Setenv(workspace.EnvHome, t.TempDir())
+	ws, err := workspace.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.SaveState(&workspace.LabState{Lab: "lab2", Sysctls: []workspace.SysctlState{{Key: "net/ipv4/ip_forward", Old: "0", New: "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	needed, err := otherLabNeeds(ws, "lab1", "net/ipv4/ip_forward")
+	if err != nil || !needed {
+		t.Fatalf("shared sysctl = needed %v, err %v", needed, err)
+	}
+}
+
+func TestPrevNetworkUsesLoadedState(t *testing.T) {
+	prev := &workspace.LabState{Networks: []workspace.NetworkState{{Name: "pxe", Bridge: "br-pxe", Created: true}}}
+	got := prevNetwork(prev, "pxe")
+	if got == nil || !got.Created || got.Bridge != "br-pxe" {
+		t.Fatalf("prev network = %+v", got)
+	}
+	if prevNetwork(prev, "missing") != nil {
+		t.Fatal("missing network should return nil")
+	}
+}
 
 func TestMergePreviousKeepsHistoryOnFailure(t *testing.T) {
 	prev := &workspace.LabState{
@@ -60,6 +131,44 @@ spec:
 	}
 	if got := strings.Join(nets, ","); got != "pxe=bmb-lab1-pxe,ext=br-ext,stale=bmb-lab1-stale" {
 		t.Errorf("networks = %s", got)
+	}
+}
+
+func TestPlanDestroyKeepsStaleAndCurrentNetworkMetadata(t *testing.T) {
+	topo, err := topology.Parse([]byte(`
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata: {name: lab1}
+spec:
+  networks:
+    - {name: pxe, bridge: bmb-lab1-new}
+  nodes:
+    - {name: a, boot: [disk], nics: [{network: pxe}]}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &workspace.LabState{Networks: []workspace.NetworkState{{
+		Name: "pxe", Bridge: "bmb-lab1-old", Created: true, External: true,
+	}}}
+	host := discovered{bridges: map[string]string{"pxe": "bmb-lab1-host"}}
+
+	p := planDestroy("lab1", topo, st, host)
+	got := map[string]workspace.NetworkState{}
+	for _, n := range p.networks {
+		got[n.Bridge] = n
+	}
+	if len(got) != 3 {
+		t.Fatalf("planned networks = %+v", p.networks)
+	}
+	if !got["bmb-lab1-old"].External {
+		t.Fatal("stale network must remain external from prior state")
+	}
+	if got["bmb-lab1-new"].External {
+		t.Fatal("current topology external=false must override stale external=true")
+	}
+	if got["bmb-lab1-host"].External {
+		t.Fatal("discovered host network must not inherit stale external=true")
 	}
 }
 

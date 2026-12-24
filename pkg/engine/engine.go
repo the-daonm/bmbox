@@ -59,6 +59,15 @@ func NetbootDir(lab string) string { return filepath.Join(DataRoot, lab) }
 func DiskVolumeName(node string, i int) string { return fmt.Sprintf("%s-disk%d.qcow2", node, i) }
 func NVRAMVolumeName(node string) string       { return node + "-VARS.fd" }
 
+// StateVolumeName holds a container node's BMC settings (boot override).
+func StateVolumeName(node string) string { return node + "-bmc.json" }
+
+// MediaVolumeNames are the image in a container node's virtual CD drive, and
+// one still being downloaded.
+func MediaVolumeNames(node string) [2]string {
+	return [2]string{node + "-media.iso", node + "-media.iso.tmp"}
+}
+
 // NodeSpec maps a topology node onto hypervisor inputs.
 func NodeSpec(t *topology.Topology, n *topology.Node, fw hypervisor.Firmware, disks []string, nvram string) hypervisor.NodeSpec {
 	spec := hypervisor.NodeSpec{
@@ -98,6 +107,9 @@ func BMCSpec(t *topology.Topology, n *topology.Node, uuid, loader, libvirtURI st
 func NetbootSpec(t *topology.Topology) netboot.Spec {
 	lab := t.Metadata.Name
 	s := netboot.Spec{Lab: lab, Unit: t.DHCPUnit(), Dir: NetbootDir(lab)}
+	if t.Spec.Runtime == topology.RuntimeContainer {
+		s.Unit = DHCPContainer(lab)
+	}
 	for _, n := range t.DHCPNetworks() {
 		gw, _ := topology.ParseGateway(n.CIDR)
 		first, last, _ := topology.ParseRange(n.DHCP.Range)
@@ -136,12 +148,23 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return nil, err
 	}
 	defer unlock()
+	prev, err := loadPreviousState(ws, lab)
+	if err != nil {
+		return nil, err
+	}
+	if prev != nil && len(prev.Nodes) > 0 && runtimeOf(prev) != t.Spec.Runtime {
+		return nil, fmt.Errorf("lab %s runs on %s, not %s: destroy it first to change spec.runtime", lab, runtimeOf(prev), t.Spec.Runtime)
+	}
+	if err := checkEngine(prev); err != nil {
+		return nil, err
+	}
 	if err := ws.SaveTopology(lab, raw); err != nil {
 		return nil, fmt.Errorf("save topology: %w", err)
 	}
-
-	st = &workspace.LabState{Lab: lab, Libvirt: opt.LibvirtURI}
-	prev, _ := ws.LoadState(lab)
+	st = &workspace.LabState{Lab: lab, Runtime: t.Spec.Runtime}
+	if t.Spec.Runtime == topology.RuntimeLibvirt {
+		st.Libvirt = opt.LibvirtURI
+	}
 	if prev != nil {
 		// Keep the original values of sysctls we changed on a previous run.
 		st.Sysctls = prev.Sysctls
@@ -192,11 +215,15 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		return st, err
 	}
 	defer sd.Close()
-	bmcs, err := preflightBMCs(ctx, t, specs, sd, opt)
+	rt, err := connectRuntime(ctx, t.Spec.Runtime, prev, sd, opt)
 	if err != nil {
 		return st, err
 	}
-	dhcp, err := preflightNetboot(t, sd, opt)
+	defer rt.Close()
+	if err := rt.Preflight(ctx, t, specs); err != nil {
+		return st, err
+	}
+	dhcp, err := preflightNetboot(ctx, t, dhcpHostOf(rt, sd), opt)
 	if err != nil {
 		return st, err
 	}
@@ -206,9 +233,9 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 			return st, fmt.Errorf("network %s: %w", n.Name, err)
 		}
 		ns := workspace.NetworkState{Name: n.Name, Bridge: res.Name, Created: res.Created, External: res.External, Address: res.Address}
-		if prev := prevNetwork(ws, lab, n.Name); prev != nil {
-			ns.Created = ns.Created || prev.Created
-			ns.Sysctls = prev.Sysctls
+		if previous := prevNetwork(prev, n.Name); previous != nil {
+			ns.Created = ns.Created || previous.Created
+			ns.Sysctls = previous.Sysctls
 		}
 		ns.Sysctls = mergeSysctls(ns.Sysctls, res.Sysctls)
 		st.Networks = append(st.Networks, ns)
@@ -235,156 +262,30 @@ func Up(ctx context.Context, t *topology.Topology, raw []byte, ws *workspace.Wor
 		log("    sysctl %s: %s -> %s", c.Key, c.Old, c.New)
 	}
 
-	// 2. Hypervisor
-	hv, err := hypervisor.Connect(opt.LibvirtURI)
-	if err != nil {
+	// 2. Nodes, powered off
+	if err := rt.EnsureNodes(ctx, t, st, ws, log); err != nil {
 		return st, err
 	}
-	defer hv.Close()
-	ver, _ := hv.Version()
-	log("==> Libvirt %s (%s)", ver, opt.LibvirtURI)
 
-	fw, err := hv.ResolveFirmware(t.Spec.UEFI)
-	if err != nil {
-		return st, err
-	}
-	log("    firmware  loader=%s", fw.Loader)
-	log("              vars=%s", fw.VarsTemplate)
-
-	pool, err := hv.EnsurePool(t.PoolName(), t.Spec.Storage.Path)
-	if err != nil {
-		return st, err
-	}
-	st.Pool = workspace.PoolState{Name: pool.Name, Path: pool.Path}
-	log("    pool      %s -> %s", pool.Name, pool.Path)
-
-	if err := os.MkdirAll(filepath.Join(SerialRoot, lab), 0o755); err != nil {
-		return st, fmt.Errorf("create serial socket dir: %w", err)
-	}
-
-	// 3. Nodes
-	log("==> Nodes")
-	for i := range t.Spec.Nodes {
-		n := &t.Spec.Nodes[i]
-		ns := workspace.NodeState{Name: n.Name, Domain: t.DomainName(n.Name), Loader: fw.Loader, SerialSocket: SerialSocket(lab, n.Name)}
-
-		var disks []string
-		for j, d := range n.Disks {
-			v, err := pool.EnsureDisk(DiskVolumeName(n.Name, j), uint64(d.Size))
-			if err != nil {
-				return st, fmt.Errorf("node %s: %w", n.Name, err)
-			}
-			disks = append(disks, v.Path)
-		}
-		ns.Disks = disks
-
-		nvram := pool.VolumePath(NVRAMVolumeName(n.Name))
-		if fw.VarsData != nil {
-			v, err := pool.EnsureNVRAM(NVRAMVolumeName(n.Name), fw.VarsData)
-			if err != nil {
-				return st, fmt.Errorf("node %s: %w", n.Name, err)
-			}
-			nvram = v.Path
-		}
-		ns.NVRAM = nvram
-		for _, nic := range n.NICs {
-			ns.MACs = append(ns.MACs, nic.MAC)
-		}
-
-		res, err := hv.DefineNode(NodeSpec(t, n, fw, disks, nvram))
-		if err != nil {
-			return st, fmt.Errorf("node %s: %w", n.Name, err)
-		}
-		ns.UUID, ns.State = res.UUID, res.State
-		st.Nodes = append(st.Nodes, ns)
-
-		action := "updated"
-		switch {
-		case res.Skipped:
-			action = "unchanged (running)"
-		case res.Created:
-			action = "defined"
-		}
-		if res.XML != "" {
-			if _, err := ws.SaveDomainXML(lab, n.Name, res.XML); err != nil {
-				return st, err
-			}
-		}
-		log("    %-10s %-24s %-8s %s", n.Name, ns.Domain, ns.State, action)
-	}
-
-	// 4. DHCP and netboot, before anything can power the nodes on
+	// 3. DHCP and netboot, before anything can power the nodes on
 	if dhcp != nil {
 		if err := ensureNetboot(ctx, t, st, dhcp, log); err != nil {
 			return st, err
 		}
 	}
 
-	// 5. BMCs
-	if bmcs != nil {
-		if err := ensureBMCs(ctx, t, st, bmcs, fw.Loader, ws, opt, log); err != nil {
-			return st, err
-		}
+	// 4. BMCs
+	if err := rt.EnsureBMCs(ctx, t, st, ws, log); err != nil {
+		return st, err
 	}
 
-	// 6. Bring the lab back after a reboot of the host
+	// 5. Bring the lab back after a reboot of the host
 	if err := ensureBootUnit(ctx, t, sd, ws, opt, log); err != nil {
 		return st, err
 	}
 
-	// 7. Resources of this lab that are no longer in the topology
-	return st, reconcile(ctx, t, hv, sd, opt, log)
-}
-
-func ensureBMCs(ctx context.Context, t *topology.Topology, st *workspace.LabState, bmcs *bmc.Manager,
-	loader string, ws *workspace.Workspace, opt Options, log func(string, ...any)) error {
-	log("==> BMCs")
-	var ca *bmc.CA
-	for i := range t.Spec.Nodes {
-		n := &t.Spec.Nodes[i]
-		ns := &st.Nodes[i]
-		if n.BMC == nil {
-			continue
-		}
-		spec := BMCSpec(t, n, ns.UUID, loader, opt.LibvirtURI, ws)
-		given, err := givenPassword(n, spec.Dir)
-		if err != nil {
-			return fmt.Errorf("node %s: %w", n.Name, err)
-		}
-		pw, generated, err := bmc.ResolvePassword(spec.Dir, given, ws)
-		if err != nil {
-			return fmt.Errorf("node %s: %w", n.Name, err)
-		}
-		spec.Password = pw
-		if spec.TLS = n.BMC.UseTLS(); spec.TLS && ca == nil {
-			if ca, err = bmc.EnsureCA(ws.CADir(), ws); err != nil {
-				return err
-			}
-		}
-		spec.CA = ca
-		res, err := bmcs.Ensure(ctx, spec, ws)
-		if err != nil {
-			return fmt.Errorf("node %s: %w", n.Name, err)
-		}
-		ns.BMC = &workspace.BMCState{
-			Type: spec.Type, Address: spec.Address, Port: spec.Port,
-			Username: spec.Username, Unit: spec.Unit, Endpoint: spec.Endpoint(),
-			PasswordFile: bmc.PasswordPath(spec.Dir),
-		}
-		if spec.TLS {
-			ns.BMC.CACert = ca.CertFile
-		}
-		action := "running"
-		if res.Started {
-			action = "started"
-		}
-		note := ""
-		if generated {
-			note = " (password generated, see: sudo bmbox credentials)"
-		}
-		log("    %-10s %-8s %-8s %s%s", n.Name, spec.Type, action, spec.Endpoint(), note)
-	}
-	return nil
+	// 6. Resources of this lab that are no longer in the topology
+	return st, reconcile(ctx, t, rt, sd, opt, log)
 }
 
 // givenPassword returns the BMC password the topology sets, inline, from
@@ -418,51 +319,6 @@ func givenPassword(n *topology.Node, dir string) (string, error) {
 	return pw, nil
 }
 
-// preflightBMCs locates the BMC tools, connects to systemd and checks every
-// BMC port is free, before anything is created. It returns nil when the lab
-// has no BMCs.
-func preflightBMCs(ctx context.Context, t *topology.Topology, nets []network.BridgeSpec, sd *systemd.Manager, opt Options) (*bmc.Manager, error) {
-	need := map[string]bool{}
-	for _, n := range t.Spec.Nodes {
-		if n.BMC != nil {
-			need[n.BMC.Type] = true
-		}
-	}
-	if len(need) == 0 {
-		return nil, nil
-	}
-	tools, err := bmc.FindTools(opt.SushyEmulator, opt.VBMC, need)
-	if err != nil {
-		return nil, err
-	}
-	m := bmc.NewManager(sd, tools)
-
-	// A BMC may listen on a lab gateway that only exists once its bridge
-	// is created.
-	gateways := map[string]bool{}
-	for _, s := range nets {
-		if s.Gateway.IsValid() {
-			gateways[s.Gateway.Addr().String()] = true
-		}
-	}
-	for _, n := range t.Spec.Nodes {
-		if n.BMC == nil || m.State(ctx, t.BMCUnit(n.Name)) == "active" {
-			continue // ours, from a previous up
-		}
-		err := bmc.CheckPort(n.BMC.Type, n.BMC.Address, n.BMC.Port)
-		if errors.Is(err, bmc.ErrAddrNotLocal) {
-			if gateways[n.BMC.Address] {
-				continue
-			}
-			err = fmt.Errorf("address %s is not configured on this host", n.BMC.Address)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("node %s BMC: %w", n.Name, err)
-		}
-	}
-	return m, nil
-}
-
 // allowBridgedTraffic keeps the lab bridges' traffic out of the host's
 // iptables FORWARD policy (see network.Firewall).
 func allowBridgedTraffic(t *topology.Topology, log func(string, ...any)) error {
@@ -490,14 +346,17 @@ func allowBridgedTraffic(t *topology.Topology, log func(string, ...any)) error {
 	return nil
 }
 
-// preflightNetboot locates dnsmasq (and iPXE when nodes netboot) and checks
-// the boot files exist. It returns nil when the lab has no DHCP network.
-func preflightNetboot(t *topology.Topology, sd *systemd.Manager, opt Options) (*netboot.Manager, error) {
+// preflightNetboot checks what the lab's dnsmasq needs and that the boot
+// files exist. It returns nil when the lab has no DHCP network.
+func preflightNetboot(ctx context.Context, t *topology.Topology, host dhcpHost, opt Options) (*netboot.Manager, error) {
 	if len(t.DHCPNetworks()) == 0 {
 		return nil, nil
 	}
 	nb := t.Spec.Netboot
-	tools, err := netboot.FindTools(opt.Dnsmasq, opt.IPXE, nb != nil)
+	if _, err := host.Find(ctx, t.Metadata.Name); err != nil {
+		return nil, err
+	}
+	m, err := host.Server(t, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +372,7 @@ func preflightNetboot(t *topology.Topology, sd *systemd.Manager, opt Options) (*
 			}
 		}
 	}
-	return netboot.NewManager(sd, tools), nil
+	return m, nil
 }
 
 func ensureNetboot(ctx context.Context, t *topology.Topology, st *workspace.LabState, m *netboot.Manager, log func(string, ...any)) error {
@@ -568,13 +427,23 @@ func mergePrevious(st, prev *workspace.LabState) {
 	if st.Pool.Name == "" {
 		st.Pool = prev.Pool
 	}
+	if st.ContainerEngine == "" {
+		st.ContainerEngine = prev.ContainerEngine
+	}
 	if st.DHCP == nil {
 		st.DHCP = prev.DHCP
 	}
 }
 
-func prevNetwork(ws *workspace.Workspace, lab, name string) *workspace.NetworkState {
-	prev, _ := ws.LoadState(lab)
+func loadPreviousState(ws *workspace.Workspace, lab string) (*workspace.LabState, error) {
+	prev, err := ws.LoadState(lab)
+	if err != nil {
+		return nil, fmt.Errorf("load previous state: %w", err)
+	}
+	return prev, nil
+}
+
+func prevNetwork(prev *workspace.LabState, name string) *workspace.NetworkState {
 	if prev == nil {
 		return nil
 	}

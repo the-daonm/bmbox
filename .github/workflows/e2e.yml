@@ -1,11 +1,11 @@
-# End-to-end test against real libvirt on a GitHub-hosted runner, which
-# has KVM. The host is prepared with `bmbox setup` itself, and Docker on
-# the runner sets the FORWARD policy to DROP, as on many real hosts.
+# End-to-end tests of both runtimes on GitHub-hosted runners, which have
+# KVM. For libvirt, the host is prepared with `bmbox setup` itself. Docker
+# on the runner sets the FORWARD policy to DROP, as on many real hosts.
 name: e2e
 
 on:
   push:
-    branches: [main]
+    branches: [main, daonm/dev] # pull requests share their base's cache
   pull_request:
   workflow_dispatch:
 
@@ -43,3 +43,90 @@ jobs:
         run: |
           sudo journalctl -u 'bmbox-*' --no-pager -n 300 || true
           sudo tail -n 50 /var/log/libvirt/qemu/*.log || true
+
+  # Without `bmbox setup`: this runtime must work with only KVM and
+  # Docker or Podman.
+  e2e-container:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # With Docker as a release does it, pulling a published image, here from
+      # a registry on the runner. With Podman bmbox builds the image itself.
+      - name: Publish the node image to a local registry
+        if: matrix.engine == 'docker'
+        run: |
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:5000/v2/; do sleep 1; done'
+          scripts/push-node-image.sh 127.0.0.1:5000/bmbox-node e2e
+          docker rmi 127.0.0.1:5000/bmbox-node:e2e
+          echo "NODE_IMAGE=127.0.0.1:5000/bmbox-node@$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")" >>"$GITHUB_ENV"
+      - run: make build NODE_IMAGE="$NODE_IMAGE"
+      - name: ipmitool and tools to make a CD image, for the test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ipmitool mtools xorriso
+      - name: End-to-end test (container runtime)
+        run: |
+          ${{ matrix.engine }} --version
+          BMBOX=bin/bmbox E2E_NODE_IMAGE="$NODE_IMAGE" BMBOX_CONTAINER_ENGINE=${{ matrix.engine }} scripts/e2e-container.sh
+
+  # Installs an operating system through the container runtime's BMC, with a
+  # standalone Ironic as the client: over DHCP and netboot, and from virtual
+  # media.
+  e2e-ironic:
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [ipxe, virtual-media]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: Tools for Ironic
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage grub-common grub-efi-amd64-bin mtools xorriso
+      - name: Ironic's deploy ramdisk and the image to install
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/bmbox-e2e
+          key: e2e-ironic-2026.2-cirros-0.6.3
+      - run: E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-ironic.sh download
+      # Now, not at the end: a failed test must not cost the download again.
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/bmbox-e2e
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Install an operating system with Ironic
+        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-ironic.sh ${{ matrix.boot }}
+
+  # Metal3's operator in a kind cluster, with its own Ironic image.
+  e2e-metal3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: Tools for Metal3
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage
+      # Saved by e2e-ironic; without it the test downloads them.
+      - name: Ironic's deploy ramdisk and the image to install
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/bmbox-e2e
+          key: e2e-ironic-2026.2-cirros-0.6.3
+      - name: Install an operating system with Metal3
+        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-metal3.sh

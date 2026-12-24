@@ -3,7 +3,7 @@ package topology
 import (
 	"errors"
 	"fmt"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -68,6 +68,21 @@ func TestRejectsUnknownFields(t *testing.T) {
 	_, err := Parse([]byte(minimal + "  bogus: 1\n"))
 	if err == nil || !strings.Contains(err.Error(), "bogus") {
 		t.Fatalf("expected unknown-field error, got %v", err)
+	}
+}
+
+func TestRejectsMultipleYAMLDocuments(t *testing.T) {
+	second := strings.Replace(minimal, "name: lab1", "name: lab2", 1)
+	_, err := Parse([]byte(minimal + "\n---\n" + second))
+	if err == nil || !strings.Contains(err.Error(), "multiple YAML documents") {
+		t.Fatalf("expected multiple-document error, got %v", err)
+	}
+}
+
+func TestRejectsMalformedTrailingYAMLDocument(t *testing.T) {
+	_, err := Parse([]byte(minimal + "\n---\n: invalid: [\n"))
+	if err == nil || !strings.Contains(err.Error(), "parse topology:") {
+		t.Fatalf("expected trailing-document parse error, got %v", err)
 	}
 }
 
@@ -162,12 +177,50 @@ func TestParseGateway(t *testing.T) {
 }
 
 func TestExampleTopologyIsValid(t *testing.T) {
-	if _, err := os.Stat("../../examples/topology.yaml"); err != nil {
-		t.Skip("example not found")
+	files, err := filepath.Glob("../../examples/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no examples found: %v", err)
 	}
-	if _, err := Load("../../examples/topology.yaml"); err != nil {
-		t.Fatal(err)
+	for _, f := range files {
+		if _, err := Load(f); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
 	}
+}
+
+func TestBMCPortsAllowDifferentBindAddresses(t *testing.T) {
+	problems := validateBMCBindings("127.0.0.1", "127.0.0.2")
+	if len(problems) != 0 {
+		t.Fatalf("same port on distinct addresses should be allowed, got %v", problems)
+	}
+}
+
+func TestBMCPortsRejectConflictingBinds(t *testing.T) {
+	for _, addresses := range [][2]string{{"127.0.0.1", "127.0.0.1"}, {"0.0.0.0", "127.0.0.1"}} {
+		t.Run(addresses[0]+"-"+addresses[1], func(t *testing.T) {
+			problems := validateBMCBindings(addresses[0], addresses[1])
+			if len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), "conflicts with node") {
+				t.Fatalf("expected conflicting bind error, got %v", problems)
+			}
+		})
+	}
+}
+
+func validateBMCBindings(addresses ...string) []string {
+	topo := &Topology{Spec: Spec{Nodes: make([]Node, len(addresses))}}
+	for i, address := range addresses {
+		topo.Spec.Nodes[i] = Node{
+			Name:   fmt.Sprintf("node%d", i),
+			CPUs:   1,
+			Memory: minMemory,
+			Disks:  []Disk{{Size: minDiskSize}},
+			Boot:   []string{BootDisk},
+			BMC:    &BMC{Type: BMCRedfish, Address: address, Port: 8400, Username: "admin"},
+		}
+	}
+	v := &validator{}
+	topo.validateNodes(v)
+	return v.problems
 }
 
 func TestBMCPortsAutoAssigned(t *testing.T) {

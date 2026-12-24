@@ -2,7 +2,9 @@
 
 A network with `dhcp: {}` (it needs a `cidr`) gets DHCP from bmbox: one
 dnsmasq per lab, as `bmbox-<lab>-dnsmasq.service`, answering on the lab's
-bridges only. With `spec.netboot`, nodes that PXE boot get iPXE and then a
+bridges only. With `runtime: container` it is the container
+`bmbox-<lab>_dnsmasq` instead, and neither dnsmasq nor iPXE is needed on the
+host. With `spec.netboot`, nodes that PXE boot get iPXE and then a
 generated `boot.ipxe` that boots the kernel and initrd:
 
 ```yaml
@@ -27,3 +29,27 @@ dnsmasq.
 !!! warning
     Do not enable `dhcp` on a network where another DHCP server already
     answers, such as an Ironic provisioning network.
+
+## Install with Ironic
+
+To add nodes to an Ironic that already has its own network and DHCP, see
+[Add nodes to an existing Ironic](ironic.md).
+
+A standalone Ironic can use the lab's DHCP instead of its own. Point the lab
+at the iPXE script Ironic serves, `[deploy]http_url` plus `/boot.ipxe`:
+
+```yaml
+spec:
+  networks: [{name: pxe, cidr: 172.30.92.0/24, dhcp: {}}]
+  netboot: {script: "http://172.30.92.1:8089/boot.ipxe"}
+```
+
+In `ironic.conf`:
+
+- `[dhcp]dhcp_provider = none`: bmbox's dnsmasq hands out the addresses.
+- `[inspector]update_pxe_enabled = false`, if you inspect nodes over Redfish:
+  it does not tell which NIC netboots, and Ironic would turn PXE off on every
+  port.
+
+Set `boot: [disk]` on the nodes, so that they only netboot when Ironic asks.
+`scripts/e2e-ironic.py` in the repository has a complete configuration.

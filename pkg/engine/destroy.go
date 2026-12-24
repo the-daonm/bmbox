@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	"github.com/the-daonm/bmbox/pkg/bmc"
-	"github.com/the-daonm/bmbox/pkg/hypervisor"
-	"github.com/the-daonm/bmbox/pkg/netboot"
 	"github.com/the-daonm/bmbox/pkg/network"
 	"github.com/the-daonm/bmbox/pkg/systemd"
 	"github.com/the-daonm/bmbox/pkg/topology"
@@ -26,14 +24,14 @@ type discovered struct {
 	units   map[string]string // node -> unit
 	bridges map[string]string // network -> bridge
 	rules   map[string]string // network -> bridge of a FORWARD rule
-	dhcp    string            // the lab's dnsmasq unit, if loaded
+	dhcp    string            // the lab's dnsmasq unit or container, if any
 }
 
-func discover(ctx context.Context, lab string, hv *hypervisor.Client, sd *systemd.Manager) (discovered, error) {
+func discover(ctx context.Context, lab string, rt nodeRuntime, sd *systemd.Manager) (discovered, error) {
 	d := discovered{units: map[string]string{}, bridges: map[string]string{}}
 	var errs []error
-	if hv != nil {
-		nodes, err := hv.LabNodes(lab)
+	if rt != nil {
+		nodes, err := rt.LabNodes(lab)
 		errs = append(errs, err)
 		d.nodes = nodes
 	}
@@ -43,12 +41,11 @@ func discover(ctx context.Context, lab string, hv *hypervisor.Client, sd *system
 		if units != nil {
 			d.units = units
 		}
-		unit := (&topology.Topology{Metadata: topology.Metadata{Name: lab}}).DHCPUnit()
-		found, err := sd.Units(ctx, unit)
+	}
+	if h := dhcpHostOf(rt, sd); h != nil {
+		name, err := h.Find(ctx, lab)
 		errs = append(errs, err)
-		if found[unit] == netboot.Description(lab) {
-			d.dhcp = unit
-		}
+		d.dhcp = name
 	}
 	bridges, err := network.LabBridges(lab)
 	errs = append(errs, err)
@@ -82,8 +79,9 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 		}
 	}
 	addNet := func(n workspace.NetworkState) {
-		if !seenNet[n.Name] {
-			seenNet[n.Name] = true
+		key := n.Name + "\x00" + n.Bridge
+		if !seenNet[key] {
+			seenNet[key] = true
 			p.networks = append(p.networks, n)
 		}
 	}
@@ -103,7 +101,13 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 			addNode(n.Name)
 		}
 		for _, n := range t.Spec.Networks {
-			addNet(workspace.NetworkState{Name: n.Name, Bridge: n.Bridge, External: n.External})
+			current := workspace.NetworkState{Name: n.Name, Bridge: n.Bridge, External: n.External}
+			for i := range p.networks {
+				if p.networks[i].Name == n.Name && p.networks[i].Bridge == n.Bridge {
+					p.networks[i].External = n.External
+				}
+			}
+			addNet(current)
 		}
 		if p.pool.Name == "" {
 			p.pool = workspace.PoolState{Name: t.PoolName(), Path: t.Spec.Storage.Path}
@@ -119,7 +123,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 		addNet(workspace.NetworkState{Name: n, Bridge: br})
 	}
 	if p.pool.Name == "" {
-		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStorageRoot + "/" + lab}
+		p.pool = workspace.PoolState{Name: names.PoolName(), Path: topology.DefaultStoragePath(runtimeOf(st), lab)}
 	}
 	return p
 }
@@ -129,7 +133,7 @@ func planDestroy(lab string, t *topology.Topology, st *workspace.LabState, d dis
 func ownsVolume(nodes []string) func(string) bool {
 	return func(v string) bool {
 		for _, n := range nodes {
-			if v == NVRAMVolumeName(n) {
+			if v == NVRAMVolumeName(n) || v == StateVolumeName(n) || v == MediaVolumeNames(n)[0] || v == MediaVolumeNames(n)[1] {
 				return true
 			}
 			rest, ok := strings.CutPrefix(v, n+"-disk")
@@ -142,6 +146,23 @@ func ownsVolume(nodes []string) func(string) bool {
 		}
 		return false
 	}
+}
+
+// destroyRuntime picks where to look for the lab's nodes: what up recorded,
+// else the topology, else wherever the lab has containers.
+func destroyRuntime(ctx context.Context, lab string, t *topology.Topology, st *workspace.LabState) string {
+	switch {
+	case st != nil:
+		return runtimeOf(st)
+	case t != nil:
+		return t.Spec.Runtime
+	}
+	if rt, err := connectContainers(ctx, ""); err == nil {
+		if nodes, _ := rt.LabNodes(lab); len(nodes) > 0 {
+			return topology.RuntimeContainer
+		}
+	}
+	return topology.RuntimeLibvirt
 }
 
 // Destroy removes everything `up` created for a lab, in reverse order:
@@ -176,14 +197,14 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	} else {
 		defer sd.Close()
 	}
-	hv, err := hypervisor.Connect(opt.LibvirtURI)
+	rt, err := connectRuntime(ctx, destroyRuntime(ctx, lab, t, st), st, sd, opt)
 	if err != nil {
 		fail(err)
-		hv = nil
+		rt = nil
 	} else {
-		defer hv.Close()
+		defer rt.Close()
 	}
-	d, err := discover(ctx, lab, hv, sd)
+	d, err := discover(ctx, lab, rt, sd)
 	if err != nil {
 		fail(err)
 	}
@@ -223,8 +244,8 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	}
 
 	log("==> DHCP")
-	if sd != nil {
-		if err := stopNetboot(ctx, sd, lab, d.dhcp); err != nil {
+	if h := dhcpHostOf(rt, sd); h != nil {
+		if err := stopNetboot(ctx, h, lab, d.dhcp); err != nil {
 			fail(err)
 		} else if d.dhcp != "" {
 			log("    dnsmasq    stopped %s", d.dhcp)
@@ -232,18 +253,18 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 	}
 
 	log("==> Nodes and storage")
-	if hv != nil {
+	if rt != nil {
 		for _, n := range p.nodes {
-			deleted, err := hv.DeleteNode(lab, n, names.DomainName(n))
+			deleted, err := rt.DeleteNode(lab, n)
 			if err != nil {
 				fail(err)
 				continue
 			}
 			if deleted {
-				log("    %-10s undefined %s", n, names.DomainName(n))
+				log("    %-10s removed %s", n, names.DomainName(n))
 			}
 		}
-		deleted, err := hv.DeletePool(p.pool.Name, p.pool.Path, ownsVolume(p.nodes))
+		deleted, err := rt.DeleteStorage(p.pool, ownsVolume(p.nodes))
 		if err != nil {
 			fail(err)
 		} else if deleted {
@@ -280,7 +301,12 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 		log("    %-10s firewall rule removed", strings.TrimPrefix(o, lab+"/"))
 	}
 	for _, c := range p.sysctls {
-		if otherLabNeeds(ws, lab, c.Key) {
+		needed, err := otherLabNeeds(ws, lab, c.Key)
+		if err != nil {
+			fail(fmt.Errorf("sysctl %s: cannot verify other labs: %w", c.Key, err))
+			continue
+		}
+		if needed {
 			log("    sysctl %s kept at %s (used by another lab)", c.Key, c.New)
 			continue
 		}
@@ -307,22 +333,29 @@ func Destroy(ctx context.Context, lab string, t *topology.Topology, ws *workspac
 }
 
 // otherLabNeeds reports whether another lab's state also changed key, in
-// which case restoring it would break that lab.
-func otherLabNeeds(ws *workspace.Workspace, lab, key string) bool {
-	labs, _ := ws.Labs()
+// which case restoring it would break that lab. State read failures are
+// returned because assuming no dependency is unsafe.
+func otherLabNeeds(ws *workspace.Workspace, lab, key string) (bool, error) {
+	labs, err := ws.Labs()
+	if err != nil {
+		return false, err
+	}
 	for _, other := range labs {
 		if other == lab {
 			continue
 		}
-		st, _ := ws.LoadState(other)
+		st, err := ws.LoadState(other)
+		if err != nil {
+			return false, fmt.Errorf("lab %q: %w", other, err)
+		}
 		if st == nil {
 			continue
 		}
 		for _, c := range st.Sysctls {
 			if c.Key == key {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }

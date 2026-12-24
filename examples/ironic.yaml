@@ -1,0 +1,29 @@
+# bmbox topology: nodes for an Ironic that already runs, on its provisioning
+# network. See docs/ironic.md. Change the bridge and the BMC address first.
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata:
+  name: devtest
+spec:
+  runtime: container
+  defaults:
+    cpus: 4
+    memory: 8GiB
+    boot: [disk]                 # netboot only when Ironic asks for it
+
+  networks:
+    - name: provisioning
+      external: true             # bmbox does not create, change or delete it
+      bridge: br-provision       # a Linux bridge that exists on this host
+      # No dhcp here: Ironic or Neutron already answers on this network.
+
+  nodes:
+    - name: bm1
+      disks: [{size: 40GiB}]
+      nics: [{network: provisioning, mac: "52:54:00:b0:00:01"}]
+      bmc: {type: redfish, address: 192.0.2.20, port: 8300}   # this host's address
+
+    - name: bm2
+      disks: [{size: 40GiB}]
+      nics: [{network: provisioning, mac: "52:54:00:b0:00:02"}]
+      bmc: {type: redfish, address: 192.0.2.20, port: 8301}

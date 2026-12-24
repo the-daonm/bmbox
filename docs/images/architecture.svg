@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 670" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif" font-size="13" fill="#1f2937">
+  <title id="t">bmbox container runtime</title>
+  <desc id="d">bmbox starts one container per node through Docker or Podman. Each holds a node agent, which is the BMC, and the node's QEMU. Nodes and a dnsmasq container share a Linux bridge. Provisioning tools reach the BMCs and the bridge.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+    <style>
+      .h{font-weight:600;font-size:14px}.s{fill:#4b5563;font-size:12px}.m{font-family:ui-monospace,'DejaVu Sans Mono',monospace;font-size:11.5px}
+      .l{fill:none;stroke:#475569;stroke-width:1.5}.c{text-anchor:middle}
+    </style>
+  </defs>
+  <rect x="1" y="1" width="998" height="668" rx="12" fill="#fff" stroke="#e2e8f0"/>
+
+  <rect x="240" y="16" width="742" height="638" rx="10" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="260" y="42" class="h">Linux host: KVM, systemd, Docker or Podman</text>
+
+  <rect x="20" y="84" width="170" height="60" rx="8" fill="#fff" stroke="#94a3b8"/>
+  <text x="105" y="110" class="h c">You</text>
+  <text x="105" y="130" class="m c">topology.yaml</text>
+  <path class="l" d="M190 114H258" marker-end="url(#a)"/>
+
+  <rect x="260" y="84" width="240" height="60" rx="8" fill="#e0e7ff" stroke="#6366f1"/>
+  <text x="380" y="108" class="h c">bmbox</text>
+  <text x="380" y="129" class="s c">bridges, firewall, certificates, state</text>
+  <path class="l" d="M500 114H558" marker-end="url(#a)"/>
+  <rect x="560" y="84" width="180" height="60" rx="8" fill="#fff" stroke="#94a3b8"/>
+  <text x="650" y="108" class="h c">Docker or Podman</text>
+  <text x="650" y="129" class="s c">runs the containers</text>
+  <rect x="780" y="84" width="180" height="60" rx="8" fill="#fff" stroke="#94a3b8"/>
+  <text x="870" y="108" class="h c">systemd boot unit</text>
+  <text x="870" y="129" class="s c">runs bmbox up at boot</text>
+  <path class="l" d="M870 84V62H440V82" marker-end="url(#a)"/>
+
+  <path class="l" d="M650 144V193M395 193V168H865V193" />
+  <path class="l" d="M395 168V193" marker-end="url(#a)"/><path class="l" d="M650 168V193" marker-end="url(#a)"/><path class="l" d="M865 168V193" marker-end="url(#a)"/>
+
+  <rect x="260" y="195" width="270" height="245" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="276" y="218" class="h">Container: node1</text>
+  <rect x="276" y="232" width="238" height="80" rx="6" fill="#fff" stroke="#10b981"/>
+  <text x="395" y="254" class="h c">Node agent = BMC</text>
+  <text x="395" y="274" class="s c">Redfish over HTTPS, port 8300</text>
+  <text x="395" y="294" class="s c">power, boot device, virtual CD</text>
+  <path class="l" d="M395 312V348" marker-end="url(#a)"/>
+  <text x="405" y="335" class="s">starts (QMP)</text>
+  <rect x="276" y="350" width="238" height="76" rx="6" fill="#fff" stroke="#10b981"/>
+  <text x="395" y="372" class="h c">QEMU / KVM, powered on</text>
+  <text x="395" y="392" class="s c">UEFI firmware, serial console</text>
+  <text x="395" y="411" class="s c">virtio disks and NICs</text>
+
+  <rect x="550" y="195" width="200" height="245" rx="8" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="564" y="218" class="h">Container: node2</text>
+  <rect x="564" y="232" width="172" height="80" rx="6" fill="#fff" stroke="#10b981"/>
+  <text x="650" y="254" class="h c">Node agent = BMC</text>
+  <text x="650" y="274" class="s c">IPMI, UDP port 6330</text>
+  <text x="650" y="294" class="s c">power, boot device</text>
+  <rect x="564" y="350" width="172" height="76" rx="6" fill="none" stroke="#94a3b8" stroke-dasharray="5 4"/>
+  <text x="650" y="384" class="s c">powered off:</text>
+  <text x="650" y="402" class="s c">no QEMU, no link</text>
+
+  <rect x="770" y="195" width="190" height="245" rx="8" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="784" y="218" class="h">Container: dnsmasq</text>
+  <text x="865" y="300" class="s c">one per lab,</text>
+  <text x="865" y="318" class="s c">if a network has dhcp</text>
+  <text x="865" y="350" class="c">DHCP, TFTP, iPXE</text>
+
+  <path class="l" d="M395 426V476" marker-start="url(#a)" marker-end="url(#a)"/><text x="405" y="462" class="s">tap</text>
+  <path class="l" d="M865 440V476" marker-start="url(#a)" marker-end="url(#a)"/>
+  <rect x="260" y="478" width="700" height="36" rx="6" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="610" y="501" class="c"><tspan class="h">Linux bridge</tspan> <tspan class="s">created by bmbox, or an existing one such as a provisioning network</tspan></text>
+
+  <text x="260" y="544" class="s">Files on the host, mounted into the node containers</text>
+  <g fill="#fff" stroke="#94a3b8"><rect x="260" y="556" width="224" height="80" rx="6"/><rect x="498" y="556" width="224" height="80" rx="6"/><rect x="736" y="556" width="224" height="80" rx="6"/></g>
+  <text x="372" y="582" class="m c">/var/lib/bmbox/disks/&lt;lab&gt;</text><text x="372" y="604" class="s c">disks, NVRAM, boot override,</text><text x="372" y="621" class="s c">CD image</text>
+  <text x="610" y="582" class="m c">/run/bmbox/&lt;lab&gt;</text><text x="610" y="604" class="s c">serial console and log,</text><text x="610" y="621" class="s c">control socket</text>
+  <text x="848" y="582" class="m c">/var/lib/bmbox/labs/&lt;lab&gt;</text><text x="848" y="604" class="s c">node configuration,</text><text x="848" y="621" class="s c">BMC certificate, password</text>
+
+  <rect x="20" y="218" width="170" height="108" rx="8" fill="#fff" stroke="#94a3b8"/>
+  <text x="105" y="244" class="h c">Provisioning tool</text>
+  <text x="105" y="266" class="s c">Ironic, Metal3,</text>
+  <text x="105" y="283" class="s c">Tinkerbell, MAAS,</text>
+  <text x="105" y="300" class="s c">or curl, ipmitool</text>
+  <path class="l" d="M190 272H274" marker-end="url(#a)"/>
+  <text x="26" y="350" class="s">BMC: power on,</text><text x="26" y="366" class="s">boot from network</text>
+  <path class="l" d="M150 326V496H258" marker-end="url(#a)"/>
+  <text x="26" y="522" class="s">Network: serves the</text><text x="26" y="538" class="s">operating system to install</text>
+</svg>

@@ -27,7 +27,7 @@ jobs:
           name: bmbox
           path: bin/bmbox
       - name: e2e script syntax
-        run: bash -n scripts/e2e.sh
+        run: bash -n scripts/e2e.sh && bash -n scripts/e2e-container.sh
 
   # `bmbox setup` on each distribution the README names: package names,
   # the isolated virtualenv and its libvirt binding. Containers have no

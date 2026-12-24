@@ -43,10 +43,24 @@ func keyPath(dir string) string    { return filepath.Join(dir, "tls.key") }
 // is replaced, which makes every BMC certificate be reissued.
 func EnsureCA(dir string, w FileWriter) (*CA, error) {
 	ca := &CA{CertFile: CACertPath(dir)}
-	cert, key, err := loadPair(ca.CertFile, caKeyPath(dir))
-	if err == nil && cert.IsCA && time.Until(cert.NotAfter) > renewBefore {
-		ca.Cert, ca.Key = cert, key
-		return ca, nil
+	keyFile := caKeyPath(dir)
+	cert, key, err := loadPair(ca.CertFile, keyFile)
+	if err == nil {
+		if !cert.IsCA {
+			return nil, fmt.Errorf("load BMC CA: %s is not a CA certificate", ca.CertFile)
+		}
+		if time.Until(cert.NotAfter) > renewBefore {
+			ca.Cert, ca.Key = cert, key
+			return ca, nil
+		}
+	} else if os.IsNotExist(err) {
+		certInfoErr := statError(ca.CertFile)
+		keyInfoErr := statError(keyFile)
+		if !os.IsNotExist(certInfoErr) || !os.IsNotExist(keyInfoErr) {
+			return nil, fmt.Errorf("load existing BMC CA: certificate and key must both be absent or a valid pair (certificate: %v, key: %v)", certInfoErr, keyInfoErr)
+		}
+	} else {
+		return nil, fmt.Errorf("load existing BMC CA: %w", err)
 	}
 	key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -97,6 +111,16 @@ func certIPs(addr string) ([]net.IP, []string) {
 	return ips, names
 }
 
+// CertPaths are where a BMC's certificate and key are kept in its directory.
+func CertPaths(dir string) (cert, key string) { return certPath(dir), keyPath(dir) }
+
+// EnsureCert makes sure a BMC's directory holds a valid certificate for the
+// address it listens on.
+func EnsureCert(dir, addr string, ca *CA, w FileWriter) error {
+	_, err := ensureCert(dir, addr, ca, w)
+	return err
+}
+
 // ensureCert makes sure dir holds a certificate for addr signed by ca and
 // not close to expiry. It reports whether a new one was written.
 func ensureCert(dir, addr string, ca *CA, w FileWriter) (bool, error) {
@@ -138,6 +162,11 @@ func certValid(cert *x509.Certificate, ca *CA, ips []net.IP) bool {
 		}
 	}
 	return true
+}
+
+func statError(path string) error {
+	_, err := os.Stat(path)
+	return err
 }
 
 func loadPair(certFile, keyFile string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
