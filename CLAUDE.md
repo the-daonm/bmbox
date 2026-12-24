@@ -27,8 +27,8 @@ must keep working until it is removed.
 | Signed node image published with releases (`release.yml`) | done, first published by the next tag |
 | Redfish virtual media (`pkg/node/media.go`) | done |
 | CI: Metal3 inspecting, installing and cleaning a node (`scripts/e2e-metal3.sh`) | done |
-| Guide and example: bmbox nodes in an existing Ironic | next |
-| Made-up GPUs in the Redfish inventory, then PCI passthrough | then |
+| Guide and example: bmbox nodes in an existing Ironic (`docs/ironic.md`) | done |
+| Made-up GPUs in the Redfish inventory, then PCI passthrough | next |
 | IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
 
