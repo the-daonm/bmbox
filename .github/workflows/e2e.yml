@@ -109,3 +109,24 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Install an operating system with Ironic
         run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-ironic.sh ${{ matrix.boot }}
+
+  # Metal3's operator in a kind cluster, with its own Ironic image.
+  e2e-metal3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: Tools for Metal3
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage
+      # Saved by e2e-ironic; without it the test downloads them.
+      - name: Ironic's deploy ramdisk and the image to install
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/bmbox-e2e
+          key: e2e-ironic-2026.2-cirros-0.6.3
+      - name: Install an operating system with Metal3
+        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-metal3.sh

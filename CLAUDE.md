@@ -26,8 +26,8 @@ must keep working until it is removed.
 | Podman in CI | done |
 | Signed node image published with releases (`release.yml`) | done, first published by the next tag |
 | Redfish virtual media (`pkg/node/media.go`) | done |
-| CI: Metal3 installing a node | next |
-| Guide and example: bmbox nodes in an existing Ironic | then |
+| CI: Metal3 inspecting, installing and cleaning a node (`scripts/e2e-metal3.sh`) | done |
+| Guide and example: bmbox nodes in an existing Ironic | next |
 | Made-up GPUs in the Redfish inventory, then PCI passthrough | then |
 | IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
@@ -55,6 +55,7 @@ Merge `develop` into `daonm/dev` with a merge commit, not squash.
 make lint test       # before every commit
 make e2e-container   # container runtime, needs sudo and Docker or Podman
 make e2e-ironic      # Ironic installs an OS, needs 4 GiB of free memory
+make e2e-metal3      # Metal3 does, from a kind cluster, needs 8 GiB of free memory
 make e2e             # libvirt runtime, needs sudo and `bmbox setup`
 ```
 
