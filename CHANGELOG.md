@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-30
+
 ### Added
 - `gpus: [{address: "0000:01:00.0"}]` gives a node with `runtime: container` a
   GPU of the host that is bound to `vfio-pci`, see
@@ -157,7 +159,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/the-daonm/bmbox/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/the-daonm/bmbox/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/the-daonm/bmbox/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/the-daonm/bmbox/compare/v0.2.3...v0.2.4

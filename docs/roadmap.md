@@ -11,9 +11,11 @@ Changes that do wait for a minor one (`0.3.0`).
 Needs a host with an IOMMU and a GPU to spare. CI has neither, so each release
 here is also tested by hand, and the changelog says on what hardware.
 
+Still open from 0.2.7: a physical GPU with the vendor's driver in the node. It
+was released after a test with an emulated card.
+
 | Version | What | Done when |
 |---|---|---|
-| 0.2.7 | A node gets a real GPU by PCI address, if it is already bound to `vfio-pci`. Written, tested with an emulated card only | `lspci` and the vendor's driver work in the node; the container has only that GPU's `/dev/vfio` devices and is not privileged |
 | 0.2.8 | The Redfish inventory shows the real GPU | Its IDs match those `lspci` prints on the host |
 | 0.2.9 | bmbox binds the GPU to `vfio-pci` and gives it back | `destroy` restores the driver it had; `up` refuses a GPU in use, or one that shares its IOMMU group with other devices |
 | 0.2.10 | Several GPUs per node, and GPUs with large memory | A node with two GPUs runs a job on both |
