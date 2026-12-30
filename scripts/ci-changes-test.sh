@@ -11,7 +11,7 @@ want() {
 	[ "$got" = "$tests" ] || { echo "$*: got '$got', want '$tests'" >&2; fail=1; }
 }
 fast="libvirt container ironic"
-all="$fast setup metal3"
+all="$fast setup metal3 maas"
 want "$all" ""
 want "" README.md docs/roadmap.md CHANGELOG.md mkdocs.yml examples/gpu.yaml pkg/node/node_test.go
 want "libvirt setup" pkg/setup/setup.go
@@ -20,6 +20,7 @@ want "libvirt" pkg/hypervisor/domain.go
 want "setup" .github/workflows/ci.yml
 want "container ironic" docs/bmcs.md pkg/node/redfish.go
 want "metal3" scripts/e2e-metal3.sh
+want "maas" scripts/e2e-maas.sh
 want "ironic metal3" scripts/e2e-ironic.sh
 want "libvirt container" scripts/e2e.sh scripts/e2e-sushy.py
 want "$fast" pkg/network/bridge.go

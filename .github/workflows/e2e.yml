@@ -28,6 +28,7 @@ jobs:
       container: ${{ steps.changes.outputs.container }}
       ironic: ${{ steps.changes.outputs.ironic }}
       metal3: ${{ steps.changes.outputs.metal3 }}
+      maas: ${{ steps.changes.outputs.maas }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -165,3 +166,18 @@ jobs:
           key: e2e-ironic-2026.2-cirros-0.6.3
       - name: Install an operating system with Metal3
         run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-metal3.sh
+
+  # MAAS from its snaps, on the runner itself.
+  e2e-maas:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.maas != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: Deploy an operating system with MAAS
+        run: BMBOX=bin/bmbox scripts/e2e-maas.sh

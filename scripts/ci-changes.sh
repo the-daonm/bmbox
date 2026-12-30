@@ -7,7 +7,7 @@
 set -eu -o pipefail
 FAST="libvirt container ironic"
 # Pull requests only run these for their own files.
-SLOW="setup metal3"
+SLOW="setup metal3 maas"
 ALL="$FAST $SLOW"
 need=" "
 files=0
@@ -24,6 +24,7 @@ while read -r f; do
 	# Metal3's test uses the downloads of Ironic's.
 	scripts/e2e-ironic.* | scripts/cirros-serial.py) need+="ironic metal3 " ;;
 	scripts/e2e-metal3.sh) need+="metal3 " ;;
+	scripts/e2e-maas.sh) need+="maas " ;;
 	# Only one of the two runtimes.
 	pkg/setup/* | cmd/setup.go) need+="setup libvirt " ;;
 	pkg/hypervisor/* | pkg/engine/libvirt.go) need+="libvirt " ;;
