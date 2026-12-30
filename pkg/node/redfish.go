@@ -109,7 +109,7 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		r.get(w, req, collection(path, "EthernetInterfaceCollection", "Ethernet Interface Collection", nics...))
 	case sys + "/Processors":
-		r.get(w, req, collection(path, "ProcessorCollection", "Processor Collection", path+"/CPU0"))
+		r.get(w, req, collection(path, "ProcessorCollection", "Processor Collection", r.processors()...))
 	case sys + "/Processors/CPU0":
 		r.get(w, req, processorDoc(path, r.m.cfg))
 	case sys + "/SimpleStorage":
@@ -133,7 +133,7 @@ func (r *Redfish) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case enclosure:
 		r.get(w, req, r.chassisDoc())
 	default:
-		if r.media(w, req, path) {
+		if r.media(w, req, path) || r.gpu(w, req, path) {
 			return
 		}
 		if id, ok := strings.CutPrefix(path, sessions+"/"); ok {
@@ -232,7 +232,7 @@ func (r *Redfish) systemDoc() object {
 		targets = append(targets, "Cd")
 	}
 	sys := r.system()
-	return object{
+	doc := object{
 		"@odata.id": sys, "@odata.type": "#ComputerSystem.v1_10_0.ComputerSystem",
 		"Id": c.UUID, "Name": c.Node, "UUID": c.UUID, "HostName": c.Node,
 		"SystemType": "Virtual", "Manufacturer": "bmbox", "Model": "bmbox node",
@@ -257,6 +257,11 @@ func (r *Redfish) systemDoc() object {
 			"ResetType@Redfish.AllowableValues": resetTypes,
 		}},
 	}
+	if len(c.GPUs) > 0 {
+		doc["PCIeDevices"] = r.pcieDevices()
+		doc["PCIeDevices@odata.count"] = len(c.GPUs)
+	}
+	return doc
 }
 
 func (r *Redfish) managerDoc() object {

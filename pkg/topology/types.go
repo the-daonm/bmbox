@@ -109,6 +109,20 @@ type Node struct {
 	NICs   []NIC    `yaml:"nics"`
 	Boot   []string `yaml:"boot"`
 	BMC    *BMC     `yaml:"bmc"`
+	// GPUs are listed by the Redfish BMC only: the node's operating system
+	// does not see them. They need runtime container.
+	GPUs []GPU `yaml:"gpus"`
+}
+
+// GPU is one or more made-up GPUs of the same model.
+type GPU struct {
+	Model string `yaml:"model"`
+	// PCIID is the PCI vendor and device ID, as lspci -n prints it
+	// ("10de:2331").
+	PCIID string `yaml:"pciID"`
+	// Memory is not reported when unset.
+	Memory Size `yaml:"memory"`
+	Count  int  `yaml:"count"` // default 1
 }
 
 type Disk struct {

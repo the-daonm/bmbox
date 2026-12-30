@@ -37,8 +37,13 @@ with auth:
     # What Ironic's hardware inspection reads.
     expect("memory (GiB)", system.memory_summary.size_gib, 1)
     cpus = system.processors.get_members()
-    expect("CPU types", [c.processor_type for c in cpus], [sushy.ProcessorType.CPU])
+    expect("processor types", [c.processor_type for c in cpus],
+           [sushy.ProcessorType.CPU, sushy.ProcessorType.GPU, sushy.ProcessorType.GPU])
     expect("CPU threads", system.processors.summary.count, 2)
+    expect("GPU model", (cpus[1].manufacturer, cpus[1].model), ("NVIDIA", "H100 PCIe"))
+    functions = [f for d in system.pcie_devices.get_members() for f in d.pcie_functions.get_members()]
+    expect("PCI devices", [(f.vendor_id, f.device_id, f.device_class) for f in functions],
+           [("0x10de", "0x2331", sushy.resources.system.constants.DeviceClass.DISPLAY_CONTROLLER)] * 2)
     expect("disks (GiB)", [b >> 30 for b in system.simple_storage.disks_sizes_bytes], [20])
     expect("NICs", len(system.ethernet_interfaces.summary), 1)
     expect("managers", len(system.managers), 1)

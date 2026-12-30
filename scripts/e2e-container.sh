@@ -36,7 +36,8 @@ spec:
   runtime: container
   networks: [{name: pxe}]
   nodes:
-    - {name: n1, cpus: $1, memory: 1GiB, nics: [{network: pxe}], bmc: {port: 8395}}
+    - {name: n1, cpus: $1, memory: 1GiB, nics: [{network: pxe}], bmc: {port: 8395},
+       gpus: [{model: H100 PCIe, pciID: "10de:2331", memory: 80GiB, count: 2}]}
     - {name: n2, memory: 1GiB, boot: [disk], nics: [{network: pxe}], bmc: {type: ipmi, port: 6395}}
 YAML
 }

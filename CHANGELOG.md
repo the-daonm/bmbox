@@ -7,6 +7,11 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `nodes[].gpus` lists made-up GPUs in the Redfish inventory of a node, with
+  `runtime: container`, to test tools that find GPU servers through the BMC.
+  The node's operating system does not see them.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

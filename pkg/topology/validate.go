@@ -11,6 +11,7 @@ import (
 
 var (
 	nameRE    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+	pciIDRE   = regexp.MustCompile(`^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$`)
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
@@ -22,6 +23,7 @@ const (
 	maxCPUs        = 256
 	maxDisksPerVM  = 8
 	maxNICsPerVM   = 8
+	maxGPUsPerVM   = 16
 	minMTU, maxMTU = 68, 65535
 	// maxIPMIPassword is what IPMI 2.0 carries (bmc.MaxIPMIPassword).
 	maxIPMIPassword = 20
@@ -333,6 +335,8 @@ func (t *Topology) validateNodes(v *validator) {
 			}
 		}
 
+		t.validateGPUs(v, path+".gpus", n)
+
 		v.boot(path+".boot", n.Boot)
 		for _, b := range n.Boot {
 			if b == BootNetwork && len(n.NICs) == 0 {
@@ -393,6 +397,36 @@ func (t *Topology) validateNodes(v *validator) {
 				}
 			}
 		}
+	}
+}
+
+func (t *Topology) validateGPUs(v *validator, path string, n Node) {
+	if len(n.GPUs) == 0 {
+		return
+	}
+	if t.Spec.Runtime != RuntimeContainer || n.BMC == nil || n.BMC.Type != BMCRedfish {
+		v.addf(path, "needs runtime: %s and a %s BMC, which is what lists them", RuntimeContainer, BMCRedfish)
+	}
+	total := 0
+	for i, g := range n.GPUs {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		if strings.TrimSpace(g.Model) == "" {
+			v.addf(p+".model", "is required")
+		}
+		if !pciIDRE.MatchString(g.PCIID) {
+			v.addf(p+".pciID", "%q must be a PCI vendor and device ID, like 10de:2331", g.PCIID)
+		}
+		if g.Memory%MiB != 0 {
+			v.addf(p+".memory", "%s is not a whole number of MiB", g.Memory)
+		}
+		if g.Count < 1 || g.Count > maxGPUsPerVM {
+			v.addf(p+".count", "%d is out of range [1, %d]", g.Count, maxGPUsPerVM)
+			continue
+		}
+		total += g.Count
+	}
+	if total > maxGPUsPerVM {
+		v.addf(path, "at most %d GPUs are supported", maxGPUsPerVM)
 	}
 }
 
