@@ -58,9 +58,11 @@ make e2e-metal3      # Metal3 does, from a kind cluster, needs 8 GiB of free mem
 make e2e             # libvirt runtime, needs sudo and `bmbox setup`
 ```
 
-All end-to-end tests run in CI on every pull request. Runs from forks wait
-for a maintainer's approval. A change to what happens on the host needs a check
-in the matching script.
+CI runs the end-to-end tests that a pull request's files need, and all of them
+on `main`: `scripts/ci-changes.sh` decides. Metal3's test and `bmbox setup` on
+each distribution only run on `main` and for changes to their own files. Runs
+from forks wait for a maintainer's approval. A change to what happens on the
+host needs a check in the matching script.
 
 ## Commits
 
