@@ -97,10 +97,18 @@ sudo ip link set $BRIDGE-up master $BRIDGE up
 sudo ip addr add $GATEWAY/24 dev $BRIDGE
 sudo ip link set $BRIDGE up
 
-sudo snap install maas-test-db --channel=$CHANNEL >/dev/null &
-DB=$!
-sudo snap install maas --channel=$CHANNEL >/dev/null
-wait $DB
+# One after the other, and again if it fails: the install hook of maas-test-db
+# can run into "install-snap change in progress". snapd undoes a failed install.
+install_snap() {
+	for try in 1 2 3; do
+		sudo snap install "$1" --channel=$CHANNEL >/dev/null && return 0
+		say "installing $1 failed (try $try)"
+		sleep 10
+	done
+	return 1
+}
+install_snap maas-test-db
+install_snap maas
 say "installed $(snap list maas | awk 'NR == 2 {print "maas " $2}')"
 cat >"$TMP/lab.yaml" <<YAML
 apiVersion: bmbox.io/v1alpha1
