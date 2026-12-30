@@ -130,6 +130,9 @@ func (t *Topology) ApplyDefaults() {
 				n.NICs[j].MAC = generateMAC(t.Metadata.Name, n.Name, j)
 			}
 		}
+		if n.GPUs == nil {
+			n.GPUs = append([]GPU(nil), d.GPUs...)
+		}
 		for j := range n.GPUs {
 			if n.GPUs[j].Count == 0 {
 				n.GPUs[j].Count = 1

@@ -50,6 +50,7 @@ type NodeDefaults struct {
 	Memory Size     `yaml:"memory"`
 	Disks  []Disk   `yaml:"disks"`
 	Boot   []string `yaml:"boot"`
+	GPUs   []GPU    `yaml:"gpus"`
 }
 
 // Storage selects where node disks and NVRAM files live. Path is the
@@ -110,7 +111,8 @@ type Node struct {
 	Boot   []string `yaml:"boot"`
 	BMC    *BMC     `yaml:"bmc"`
 	// GPUs are listed by the Redfish BMC only: the node's operating system
-	// does not see them. They need runtime container.
+	// does not see them. They need runtime container. An empty list, unlike
+	// an unset one, is a node without the GPUs of the defaults.
 	GPUs []GPU `yaml:"gpus"`
 }
 

@@ -1,0 +1,37 @@
+# bmbox topology: a small GPU cluster without a GPU. Two servers with eight
+# GPUs each and one without, to test tools that find and schedule GPU servers
+# through their BMC. Only the BMC lists the GPUs: lspci and drivers in the
+# nodes do not find any. See docs/bmcs.md.
+apiVersion: bmbox.io/v1alpha1
+kind: Topology
+metadata:
+  name: gpu
+spec:
+  runtime: container           # needed for gpus
+  defaults:
+    cpus: 2
+    memory: 4GiB
+    gpus:                      # of every node that does not set its own
+      - model: H100 SXM5 80GB
+        pciID: "10de:2330"     # vendor:device, as lspci -n prints it
+        memory: 80GiB
+        count: 8
+
+  networks:
+    - name: pxe
+      cidr: 172.30.20.0/24
+      dhcp: {}
+
+  nodes:
+    - name: control
+      gpus: []                 # none, whatever the defaults say
+      nics: [{network: pxe}]
+      bmc: {type: redfish}
+
+    - name: gpu1
+      nics: [{network: pxe}]
+      bmc: {type: redfish}
+
+    - name: gpu2
+      nics: [{network: pxe}]
+      bmc: {type: redfish}
