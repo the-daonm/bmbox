@@ -21,8 +21,9 @@ var doctorCmd = &cobra.Command{
 	Short: "Check that this host can run bmbox labs",
 	Long: `doctor checks KVM, libvirt and its UEFI firmware, systemd, the firewall, the
 BMC emulators and their versions, dnsmasq, iPXE, and whether each lab comes
-back after a reboot, and says how to fix what is missing. It exits with an
-error when a check fails.`,
+back after a reboot, and says how to fix what is missing. INFO lines are about
+optional things, such as what a GPU of the host needs for passthrough. It
+changes nothing, and exits with an error when a check fails.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		asJSON, err := jsonOutput()
