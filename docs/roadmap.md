@@ -12,7 +12,6 @@ CI installs a system with each tool the README names.
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.3 | MAAS and Tinkerbell in CI, with a guide for each. Written, not released | Both find a node, install a system on it and control its power through bmbox's BMC. MAAS does so over Redfish and over IPMI |
 | 0.2.4 | Ironic end-to-end test covers GPUs | `pci_devices` of the inspected node has them, and its CPU count is still right |
 
 ## Daily use

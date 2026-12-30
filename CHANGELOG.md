@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-30
+
 ### Added
 - A guide to [use nodes with MAAS](https://the-daonm.github.io/bmbox/maas/),
   which CI now deploys Ubuntu with.
@@ -126,7 +128,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/the-daonm/bmbox/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/the-daonm/bmbox/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/the-daonm/bmbox/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/the-daonm/bmbox/compare/v0.1.0...v0.2.0
