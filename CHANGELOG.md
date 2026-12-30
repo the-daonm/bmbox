@@ -7,6 +7,10 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- A guide to [use nodes with MAAS](https://the-daonm.github.io/bmbox/maas/),
+  which CI now deploys Ubuntu with.
+
 ### Fixed
 - With `runtime: container`, BMCs can listen on ports below 1024, such as
   IPMI's own 623. Nodes with such a port did not start.
