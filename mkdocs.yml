@@ -49,6 +49,8 @@ nav:
       - Quick start: quickstart.md
       - Container runtime: container.md
       - Existing Ironic: ironic.md
+      - MAAS: maas.md
+      - Tinkerbell: tinkerbell.md
   - Reference:
       - Architecture: architecture.md
       - Commands: commands.md

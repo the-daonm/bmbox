@@ -6,17 +6,20 @@ and there are no dates. What is released is in the [changelog](changelog.md).
 A patch release (`0.2.1`) never changes what an existing topology does.
 Changes that do wait for a minor one (`0.3.0`).
 
-## GPU inventory
+## Provisioning tools
+
+CI installs a system with each tool the README names.
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.3 | Ironic end-to-end test covers GPUs | `pci_devices` of the inspected node has them, and its CPU count is still right |
+| 0.2.3 | MAAS and Tinkerbell in CI, with a guide for each. Written, not released | Both find a node, install a system on it and control its power through bmbox's BMC. MAAS does so over Redfish and over IPMI |
+| 0.2.4 | Ironic end-to-end test covers GPUs | `pci_devices` of the inspected node has them, and its CPU count is still right |
 
 ## Daily use
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.4 | `bmbox power on\|off\|cycle\|status NODE`, with the container runtime | It works on a node without a BMC, over the agent's control socket |
+| 0.2.5 | `bmbox power on\|off\|cycle\|status NODE`, with the container runtime | It works on a node without a BMC, over the agent's control socket |
 
 ## PCI passthrough
 
@@ -25,25 +28,25 @@ here is also tested by hand, and the changelog says on what hardware.
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.5 | `bmbox doctor` reports the IOMMU, its groups and the driver of each GPU | It says what is missing for passthrough, and changes nothing |
-| 0.2.6 | A node gets a real GPU by PCI address, if it is already bound to `vfio-pci` | `lspci` and the vendor's driver work in the node; the container has only that GPU's `/dev/vfio` devices and is not privileged |
-| 0.2.7 | The Redfish inventory shows the real GPU | Its IDs match those `lspci` prints on the host |
-| 0.2.8 | bmbox binds the GPU to `vfio-pci` and gives it back | `destroy` restores the driver it had; `up` refuses a GPU in use, or one that shares its IOMMU group with other devices |
-| 0.2.9 | Several GPUs per node, and GPUs with large memory | A node with two GPUs runs a job on both |
+| 0.2.6 | `bmbox doctor` reports the IOMMU, its groups and the driver of each GPU | It says what is missing for passthrough, and changes nothing |
+| 0.2.7 | A node gets a real GPU by PCI address, if it is already bound to `vfio-pci` | `lspci` and the vendor's driver work in the node; the container has only that GPU's `/dev/vfio` devices and is not privileged |
+| 0.2.8 | The Redfish inventory shows the real GPU | Its IDs match those `lspci` prints on the host |
+| 0.2.9 | bmbox binds the GPU to `vfio-pci` and gives it back | `destroy` restores the driver it had; `up` refuses a GPU in use, or one that shares its IOMMU group with other devices |
+| 0.2.10 | Several GPUs per node, and GPUs with large memory | A node with two GPUs runs a job on both |
 
 ## IPMI Serial over LAN
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.10 | The agent shares the serial console between clients | Two `bmbox console` sessions see the same output |
-| 0.2.11 | Serial over LAN, built into the IPMI BMC | `ipmitool sol activate` shows the boot and accepts input, in CI, with a `bmbox console` open beside it |
+| 0.2.11 | The agent shares the serial console between clients | Two `bmbox console` sessions see the same output |
+| 0.2.12 | Serial over LAN, built into the IPMI BMC | `ipmitool sol activate` shows the boot and accepts input, in CI, with a `bmbox console` open beside it |
 
 ## Replacing libvirt
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.12 | Guide to move a lab from libvirt to containers | Someone can follow it, and it says that disks are not kept |
-| 0.2.13 | `up` announces that the default will change, if `spec.runtime` is not set | Setting either runtime silences it |
+| 0.2.13 | Guide to move a lab from libvirt to containers | Someone can follow it, and it says that disks are not kept |
+| 0.2.14 | `up` announces that the default will change, if `spec.runtime` is not set | Setting either runtime silences it |
 | 0.3.0 | `container` is the default and no longer experimental, `libvirt` is deprecated | Existing libvirt labs still come up and can be destroyed without editing their topology |
 | 0.3.1 | `up` and `doctor` warn about labs that still use libvirt | The warning names the lab and links to the guide |
 | 0.3.2 | `bmbox setup` no longer installs libvirt unless asked | A new host gets only what the container runtime needs |

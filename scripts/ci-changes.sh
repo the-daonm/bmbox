@@ -5,9 +5,9 @@
 # that is all but the slow ones: a new file must be named here before it can
 # skip a test.
 set -eu -o pipefail
-FAST="libvirt container ironic"
+FAST="libvirt container ironic tinkerbell"
 # Pull requests only run these for their own files.
-SLOW="setup metal3"
+SLOW="setup metal3 maas"
 ALL="$FAST $SLOW"
 need=" "
 files=0
@@ -21,13 +21,15 @@ while read -r f; do
 	.github/workflows/ci.yml) need+="setup " ;;
 	scripts/e2e.sh) need+="libvirt " ;;
 	scripts/e2e-container.sh | scripts/e2e-sushy.py | scripts/push-node-image.sh) need+="container " ;;
-	# Metal3's test uses the downloads of Ironic's.
-	scripts/e2e-ironic.* | scripts/cirros-serial.py) need+="ironic metal3 " ;;
+	# Metal3's and Tinkerbell's tests use the downloads of Ironic's.
+	scripts/e2e-ironic.* | scripts/cirros-serial.py) need+="ironic tinkerbell metal3 " ;;
 	scripts/e2e-metal3.sh) need+="metal3 " ;;
+	scripts/e2e-tinkerbell.sh) need+="tinkerbell " ;;
+	scripts/e2e-maas.sh) need+="maas " ;;
 	# Only one of the two runtimes.
 	pkg/setup/* | cmd/setup.go) need+="setup libvirt " ;;
 	pkg/hypervisor/* | pkg/engine/libvirt.go) need+="libvirt " ;;
-	pkg/node/* | pkg/container/* | pkg/engine/container.go) need+="container ironic " ;;
+	pkg/node/* | pkg/container/* | pkg/engine/container.go) need+="container ironic tinkerbell " ;;
 	*) need+="$FAST " ;;
 	esac
 done

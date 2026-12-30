@@ -27,6 +27,8 @@ must keep working until it is removed.
 | Signed node image published with releases (`release.yml`) | done, since v0.2.0 |
 | Redfish virtual media (`pkg/node/media.go`) | done |
 | CI: Metal3 inspecting, installing and cleaning a node (`scripts/e2e-metal3.sh`) | done |
+| CI: MAAS commissioning over Redfish and IPMI, and deploying (`scripts/e2e-maas.sh`) | done |
+| CI: Tinkerbell installing an OS (`scripts/e2e-tinkerbell.sh`) | done |
 | Guide and example: bmbox nodes in an existing Ironic (`docs/ironic.md`) | done |
 | Made-up GPUs in the Redfish inventory (`pkg/node/redfish_gpu.go`) | done |
 | PCI passthrough | next |
@@ -55,13 +57,15 @@ make lint test       # before every commit
 make e2e-container   # container runtime, needs sudo and Docker or Podman
 make e2e-ironic      # Ironic installs an OS, needs 4 GiB of free memory
 make e2e-metal3      # Metal3 does, from a kind cluster, needs 8 GiB of free memory
+make e2e-maas        # MAAS does, from its snaps, needs 12 GiB of free memory
+make e2e-tinkerbell  # Tinkerbell does, needs 8 GiB of free memory
 make e2e             # libvirt runtime, needs sudo and `bmbox setup`
 ```
 
 CI runs the end-to-end tests that a pull request's files need, and all of them
-on `main`: `scripts/ci-changes.sh` decides. Metal3's test and `bmbox setup` on
-each distribution only run on `main` and for changes to their own files. Runs
-from forks wait for a maintainer's approval. A change to what happens on the
+on `main`: `scripts/ci-changes.sh` decides. The tests of Metal3, MAAS and
+`bmbox setup` on each distribution only run on `main` and for changes to their
+own files. Runs from forks wait for a maintainer's approval. A change to what happens on the
 host needs a check in the matching script.
 
 ## Commits

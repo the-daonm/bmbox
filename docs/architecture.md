@@ -55,8 +55,9 @@ A one-time boot device is used up by the power-on, as on a real server.
 
 Containers share the host's network, to reach the bridges and to serve the BMC
 ports. They are never privileged: bmbox drops every capability and adds back
-`NET_ADMIN` and `DAC_OVERRIDE`, and for dnsmasq the few it needs to bind its
-ports and drop root. The root file system is read-only, and nodes get only the
+`NET_ADMIN` and `DAC_OVERRIDE`, for a BMC on a port below 1024
+`NET_BIND_SERVICE`, and for dnsmasq the few it needs to bind its ports and
+drop root. The root file system is read-only, and nodes get only the
 devices `/dev/kvm`, `/dev/net/tun` and `/dev/vhost-net`.
 
 They are packaging, not a security boundary: `NET_ADMIN` on the host's network

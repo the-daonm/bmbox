@@ -76,6 +76,17 @@ func TestContainerIsNotPrivileged(t *testing.T) {
 	}
 }
 
+func TestOnlyLowBMCPortsNeedACapability(t *testing.T) {
+	for _, tc := range []struct {
+		bmc  *node.BMCConfig
+		want int
+	}{{nil, 0}, {&node.BMCConfig{Port: 8300}, 0}, {&node.BMCConfig{Port: 1024}, 0}, {&node.BMCConfig{Port: 623}, 1}} {
+		if got := nodeCaps(tc.bmc); len(got) != tc.want {
+			t.Errorf("%+v: %v", tc.bmc, got)
+		}
+	}
+}
+
 func TestDnsmasqContainer(t *testing.T) {
 	topo, err := topology.Parse([]byte(`
 apiVersion: bmbox.io/v1alpha1
