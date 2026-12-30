@@ -10,6 +10,8 @@ versions may change behaviour.
 ### Added
 - A guide to [use nodes with MAAS](https://the-daonm.github.io/bmbox/maas/),
   which CI now deploys Ubuntu with.
+- A guide to [use nodes with Tinkerbell](https://the-daonm.github.io/bmbox/tinkerbell/),
+  which CI now installs an operating system with.
 
 ### Fixed
 - With `runtime: container`, BMCs can listen on ports below 1024, such as
