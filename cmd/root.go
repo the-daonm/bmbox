@@ -97,7 +97,7 @@ func init() {
 	}
 	rootCmd.PersistentFlags().StringVarP(&topologyFile, "file", "f", "topology.yaml", "topology file")
 	rootCmd.PersistentFlags().StringVarP(&libvirtURI, "connect", "c", defURI, "libvirt connection URI")
-	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", false, "do not print progress (up, destroy); errors are still printed")
+	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", false, "do not print progress (up, destroy, power); errors are still printed")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "also print the commands and system calls bmbox makes (on stderr)")
 }
 

@@ -41,8 +41,7 @@ var consoleCmd = &cobra.Command{
 
 		sock := engine.SerialSocket(lab, node)
 		if _, err := os.Stat(sock); err != nil {
-			return fmt.Errorf("node %s is powered off (no serial console at %s). Power it on through its BMC:\n  %s\n(PASSWORD: sudo bmbox credentials %s)",
-				node, sock, powerOnHint(domain, node, st), node)
+			return fmt.Errorf("node %s is powered off (no serial console at %s). Power it on:\n  %s", node, sock, powerOnHint(domain, node, st))
 		}
 		end, err := console.Attach(console.Options{
 			Socket: sock,
@@ -92,10 +91,14 @@ func domainName(lab, node string, t *topology.Topology, st *workspace.LabState) 
 	return (&topology.Topology{Metadata: topology.Metadata{Name: lab}}).DomainName(node)
 }
 
-// powerOnHint returns the out-of-band command that powers the node on, from
-// the BMC recorded by the last `up`.
+// powerOnHint returns the command that powers the node on: bmbox's own, or
+// with libvirt the one for the BMC recorded by the last `up`.
 func powerOnHint(domain, node string, st *workspace.LabState) string {
+	if st != nil && st.Runtime == topology.RuntimeContainer {
+		return fmt.Sprintf("sudo bmbox power on --lab %s %s", st.Lab, node)
+	}
 	if st != nil {
+		password := "\n(PASSWORD: sudo bmbox credentials " + node + ")"
 		for _, n := range st.Nodes {
 			if n.Name != node || n.BMC == nil {
 				continue
@@ -106,14 +109,11 @@ func powerOnHint(domain, node string, st *workspace.LabState) string {
 					ca = "--cacert " + b.CACert + " "
 				}
 				return fmt.Sprintf(`curl %s-u %s:PASSWORD -H 'Content-Type: application/json' -X POST -d '{"ResetType":"On"}' %s/Actions/ComputerSystem.Reset`,
-					ca, b.Username, b.Endpoint)
+					ca, b.Username, b.Endpoint) + password
 			} else if host, port, err := net.SplitHostPort(b.Endpoint); err == nil {
-				return fmt.Sprintf("ipmitool -I lanplus -H %s -p %s -U %s -P PASSWORD power on", host, port, b.Username)
+				return fmt.Sprintf("ipmitool -I lanplus -H %s -p %s -U %s -P PASSWORD power on", host, port, b.Username) + password
 			}
 		}
-	}
-	if st != nil && st.Runtime == topology.RuntimeContainer {
-		return fmt.Sprintf("sudo curl --unix-socket %s -X POST http://node/reset/On", engine.ControlSocket(st.Lab, node))
 	}
 	return "sudo virsh start " + domain
 }

@@ -7,6 +7,14 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `bmbox power on|off|cycle|status NODE` controls the power of a node with
+  `runtime: container` from the host, also of one without a BMC.
+
+### Changed
+- With `runtime: container`, `console` on a node that is off suggests
+  `bmbox power on` instead of a call to its BMC.
+
 ## [0.2.4] - 2026-12-30
 
 ### Added
