@@ -99,6 +99,12 @@ func NodeConfig(t *topology.Topology, n *topology.Node, bmcDir string) node.Conf
 		nw := t.Network(nic.Network)
 		c.NICs = append(c.NICs, node.NIC{MAC: nic.MAC, Bridge: nw.Bridge, MTU: nw.MTU})
 	}
+	for _, g := range n.GPUs {
+		vendor, device, _ := strings.Cut(strings.ToLower(g.PCIID), ":")
+		for range g.Count {
+			c.GPUs = append(c.GPUs, node.GPU{Model: g.Model, VendorID: vendor, DeviceID: device, MemoryBytes: uint64(g.Memory)})
+		}
+	}
 	if b := n.BMC; b != nil {
 		c.BMC = &node.BMCConfig{Type: b.Type, Address: b.Address, Port: b.Port, Username: b.Username, PasswordFile: bmc.PasswordPath(bmcDir)}
 		if b.UseTLS() {

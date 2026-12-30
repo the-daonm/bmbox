@@ -18,6 +18,7 @@ Everything except names has a default.
 | `netboot` | none | `kernel`, `initrd`, `cmdline`, or your own iPXE `script` (see [netboot](netboot.md)) |
 | `nodes[].cpus`, `memory`, `disks`, `boot` | from `defaults` | Node hardware |
 | `nodes[].nics[]` | | `network`, `mac` (stable default), `ip` (fixed DHCP address) |
+| `nodes[].gpus[]` | none | `model`, `pciID`, `memory`, `count` (default 1): GPUs that only the Redfish BMC lists (see [BMCs](bmcs.md#made-up-gpus)) |
 | `nodes[].bmc.type` | `redfish` | `redfish` or `ipmi` |
 | `nodes[].bmc.address`, `port` | `127.0.0.1`, 8300+ / 6330+ | Where the BMC listens |
 | `nodes[].bmc.username` | `admin` | |

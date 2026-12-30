@@ -42,6 +42,9 @@ type Config struct {
 	// Media is where the image in the CD drive is kept, "" without a drive.
 	Media string `json:"media,omitempty"`
 
+	// GPUs only exist in the Redfish inventory, QEMU gets none.
+	GPUs []GPU `json:"gpus,omitempty"`
+
 	BMC *BMCConfig `json:"bmc,omitempty"`
 }
 
@@ -54,6 +57,13 @@ type NIC struct {
 	MAC    string `json:"mac"`
 	Bridge string `json:"bridge"`
 	MTU    int    `json:"mtu"`
+}
+
+type GPU struct {
+	Model       string `json:"model"`
+	VendorID    string `json:"vendorID"` // four hex digits, like DeviceID
+	DeviceID    string `json:"deviceID"`
+	MemoryBytes uint64 `json:"memoryBytes,omitempty"`
 }
 
 // BMC protocols, as in the topology.

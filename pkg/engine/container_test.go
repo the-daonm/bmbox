@@ -22,12 +22,16 @@ metadata: {name: lab1}
 spec:
   runtime: container
   networks: [{name: pxe, mtu: 9000}]
-  nodes: [{name: a, nics: [{network: pxe}], bmc: {}}]
+  nodes: [{name: a, nics: [{network: pxe}], bmc: {}, gpus: [{model: A, pciID: "10DE:2331", memory: 80GiB, count: 2}, {model: B, pciID: "1002:74a1"}]}]
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := NodeConfig(topo, &topo.Spec.Nodes[0], "/ws/bmc/a")
+	a, b := node.GPU{Model: "A", VendorID: "10de", DeviceID: "2331", MemoryBytes: 80 << 30}, node.GPU{Model: "B", VendorID: "1002", DeviceID: "74a1"}
+	if !slices.Equal(c.GPUs, []node.GPU{a, a, b}) {
+		t.Errorf("GPUs = %+v", c.GPUs)
+	}
 	if c.Disks[0].Path != "/var/lib/bmbox/disks/lab1/a-disk0.qcow2" || c.NICs[0].Bridge != "bmb-lab1-pxe" || c.NICs[0].MTU != 9000 {
 		t.Errorf("config = %+v", c)
 	}

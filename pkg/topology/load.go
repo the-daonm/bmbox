@@ -130,6 +130,11 @@ func (t *Topology) ApplyDefaults() {
 				n.NICs[j].MAC = generateMAC(t.Metadata.Name, n.Name, j)
 			}
 		}
+		for j := range n.GPUs {
+			if n.GPUs[j].Count == 0 {
+				n.GPUs[j].Count = 1
+			}
+		}
 		if n.BMC != nil {
 			if n.BMC.Type == "" {
 				n.BMC.Type = BMCRedfish

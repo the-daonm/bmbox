@@ -234,3 +234,41 @@ func TestRedfishHardware(t *testing.T) {
 		}
 	}
 }
+
+func TestRedfishGPUs(t *testing.T) {
+	m, do := redfishServer(t)
+	const sys = "/redfish/v1/Systems/1234"
+	if _, body := do(http.MethodGet, sys, ""); strings.Contains(body, "PCIeDevices") {
+		t.Errorf("a node without GPUs lists PCIe devices: %s", body)
+	}
+	m.cfg.GPUs = []GPU{
+		{Model: "H100", VendorID: "10de", DeviceID: "2331", MemoryBytes: 80 << 30},
+		{Model: "Other", VendorID: "abcd", DeviceID: "0001"},
+	}
+	for path, want := range map[string]string{
+		"":                                  `"PCIeDevices@odata.count":2`,
+		"/Processors":                       `"Members":[{"@odata.id":"/redfish/v1/Systems/1234/Processors/CPU0"},`,
+		"/Processors/CPU0":                  `"ProcessorType":"CPU"`,
+		"/Processors/GPU0":                  `"CapacityMiB":81920`,
+		"/Processors/GPU1":                  `"ProcessorType":"GPU"`,
+		"/PCIeDevices/GPU0":                 `"Manufacturer":"NVIDIA"`,
+		"/PCIeDevices/GPU1/PCIeFunctions":   `"Members@odata.count":1`,
+		"/PCIeDevices/GPU0/PCIeFunctions/0": `"DeviceId":"0x2331"`,
+	} {
+		if c, body := do(http.MethodGet, sys+path, ""); c != 200 || !strings.Contains(body, want) {
+			t.Errorf("%s = %d %s", path, c, body)
+		}
+	}
+	if _, body := do(http.MethodGet, sys+"/Processors/GPU1", ""); strings.Contains(body, "Total") ||
+		strings.Contains(body, "Manufacturer") || strings.Contains(body, "ProcessorMemory") {
+		t.Errorf("GPU1 = %s", body)
+	}
+	for _, path := range []string{"/Processors/GPU2", "/PCIeDevices/GPU2", "/PCIeDevices/GPU0/PCIeFunctions/1"} {
+		if c, _ := do(http.MethodGet, sys+path, ""); c != 404 {
+			t.Errorf("%s = %d, want 404", path, c)
+		}
+	}
+	if c, _ := do(http.MethodDelete, sys+"/PCIeDevices/GPU0", ""); c != 405 {
+		t.Errorf("DELETE = %d, want 405", c)
+	}
+}

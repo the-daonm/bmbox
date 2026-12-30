@@ -85,6 +85,30 @@ rf -X POST $CD/Actions/VirtualMedia.EjectMedia
 - Whoever has the BMC's password can make the host fetch any `http` or
   `https` URL it can reach, as with a physical BMC.
 
+## Made-up GPUs
+
+With `runtime: container`, a Redfish BMC can list GPUs that do not exist, to
+test inventory, inspection and scheduling of GPU servers without one:
+
+```yaml
+nodes:
+  - name: gpu1
+    nics: [{network: pxe}]
+    bmc: {type: redfish}
+    gpus:
+      - model: H100 PCIe
+        pciID: "10de:2331"   # vendor:device, as lspci -n prints it
+        memory: 80GiB        # optional
+        count: 8             # default 1, at most 16 per node
+```
+
+Each one is a processor of type `GPU` under `Processors` and a PCIe device
+under `PCIeDevices` of the system. Ironic's Redfish inspection adds them to
+`pci_devices` in the node's inventory.
+
+Only the BMC knows them: the node's operating system sees no GPU, so
+`lspci`, drivers and inspection from a ramdisk do not find any.
+
 ## Passwords
 
 Without a password in the topology, `up` generates a random password per
