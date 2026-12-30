@@ -38,7 +38,7 @@ spec:
   nodes:
     - {name: n1, cpus: $1, memory: 1GiB, nics: [{network: pxe}], bmc: {port: 8395},
        gpus: [{model: H100 PCIe, pciID: "10de:2331", memory: 80GiB, count: 2}]}
-    - {name: n2, memory: 1GiB, boot: [disk], nics: [{network: pxe}], bmc: {type: ipmi, port: 6395}}
+    - {name: n2, memory: 1GiB, boot: [disk], nics: [{network: pxe}], bmc: {type: ipmi, port: 623}}
 YAML
 }
 topo 1 >"$TMP/t.yaml"; topo 2 >"$TMP/t2.yaml"
@@ -118,13 +118,13 @@ check "the program on it runs" wait_for 30 console iPXE
 check "power off" reset ForceOff
 
 IPMI_PW=$(python3 -c "import json; print(next(c['password'] for c in json.load(open('$TMP/creds')) if c['node'] == 'n2'))")
-ipmi() { ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin -P "$IPMI_PW" "$@"; }
+ipmi() { ipmitool -I lanplus -H 127.0.0.1 -p 623 -U admin -P "$IPMI_PW" "$@"; }
 ipmi_power() { ipmi "${@:2}" power status | grep -q "is $1"; }
 bootparam() { ipmi chassis bootparam get 5 | grep -q "$1"; }
 check "IPMI: powered off, with the client's default cipher" ipmi_power off
 check "IPMI: cipher suite 3" ipmi_power off -C 3
 check "IPMI: cipher suite 17" ipmi_power off -C 17
-refused() { ! ipmitool -I lanplus -H 127.0.0.1 -p 6395 -U admin "$@" power status; }
+refused() { ! ipmitool -I lanplus -H 127.0.0.1 -p 623 -U admin "$@" power status; }
 check "IPMI: a wrong password is refused" refused -P wrong
 check "IPMI: cipher suite 0 (no password) is refused" refused -P "$IPMI_PW" -C 0
 check "IPMI: one-time PXE boot" ipmi chassis bootdev pxe options=efiboot

@@ -79,6 +79,15 @@ func (r *containerRuntime) container(ctx context.Context, lab, node string) (*co
 	return c, nil
 }
 
+// nodeCaps is what a node needs besides the capabilities every container has:
+// some tools only know the standard ports of BMCs, 623 and 443.
+func nodeCaps(b *node.BMCConfig) []string {
+	if b != nil && b.Port < 1024 {
+		return []string{"NET_BIND_SERVICE"}
+	}
+	return nil
+}
+
 func nodeDevices() []string { return []string{"/dev/kvm", "/dev/net/tun"} }
 
 // NodeConfig maps a topology node onto the agent's configuration.
@@ -213,7 +222,7 @@ func (r *containerRuntime) EnsureBMCs(ctx context.Context, t *topology.Topology,
 		dir := filepath.Join(ws.LabDir(lab), "nodes", n.Name)
 		cfgFile := filepath.Join(dir, "node.json")
 		spec := container.Spec{
-			Name: name, Image: nodeImage(t), Devices: nodeDevices(),
+			Name: name, Image: nodeImage(t), Devices: nodeDevices(), Caps: nodeCaps(cfg.BMC),
 			ReadOnly: []string{bin, dir}, Writable: []string{t.Spec.Storage.Path, filepath.Join(SerialRoot, lab)},
 			Cmd:           []string{bin, "node-agent", cfgFile},
 			NewPrivileges: newPrivileges,
