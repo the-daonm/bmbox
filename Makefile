@@ -12,7 +12,7 @@ GO      ?= go
 NFPM    := $(GO) run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 STATICCHECK := $(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2
 
-.PHONY: build test lint e2e e2e-container e2e-ironic e2e-metal3 e2e-maas dist packages docs clean
+.PHONY: build test lint e2e e2e-container e2e-ironic e2e-metal3 e2e-maas e2e-tinkerbell dist packages docs clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/bmbox .
@@ -45,6 +45,10 @@ e2e-metal3: build
 # With snapd, on a host without MAAS, and 12 GiB of free memory; downloads 1 GiB.
 e2e-maas: build
 	BMBOX=bin/bmbox scripts/e2e-maas.sh
+
+# With kubectl, Docker or Podman and 8 GiB of free memory; downloads 800 MiB.
+e2e-tinkerbell: build
+	BMBOX=bin/bmbox scripts/e2e-tinkerbell.sh
 
 # Release artifacts in dist/: a tarball, a .deb and an .rpm.
 dist: build

@@ -27,6 +27,7 @@ jobs:
       libvirt: ${{ steps.changes.outputs.libvirt }}
       container: ${{ steps.changes.outputs.container }}
       ironic: ${{ steps.changes.outputs.ironic }}
+      tinkerbell: ${{ steps.changes.outputs.tinkerbell }}
       metal3: ${{ steps.changes.outputs.metal3 }}
       maas: ${{ steps.changes.outputs.maas }}
     steps:
@@ -181,3 +182,25 @@ jobs:
       - run: make build
       - name: Deploy an operating system with MAAS
         run: BMBOX=bin/bmbox scripts/e2e-maas.sh
+
+  e2e-tinkerbell:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tinkerbell != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make build
+      - name: Tools for the test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils genisoimage
+      # Saved by e2e-ironic; without it the test downloads them.
+      - name: The image to install
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/bmbox-e2e
+          key: e2e-ironic-2026.2-cirros-0.6.3
+      - name: Install an operating system with Tinkerbell
+        run: BMBOX=bin/bmbox E2E_CACHE=~/.cache/bmbox-e2e scripts/e2e-tinkerbell.sh
