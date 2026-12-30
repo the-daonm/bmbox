@@ -7,6 +7,12 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `gpus: [{address: "0000:01:00.0"}]` gives a node with `runtime: container` a
+  GPU of the host that is bound to `vfio-pci`, see
+  [the guide](https://the-daonm.github.io/bmbox/gpu/). Tested with an emulated
+  card, not with a physical GPU yet.
+
 ## [0.2.6] - 2026-12-30
 
 ### Added

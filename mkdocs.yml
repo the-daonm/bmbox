@@ -48,6 +48,7 @@ nav:
       - Install: install.md
       - Quick start: quickstart.md
       - Container runtime: container.md
+      - Real GPUs: gpu.md
       - Existing Ironic: ironic.md
       - MAAS: maas.md
       - Tinkerbell: tinkerbell.md

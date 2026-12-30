@@ -36,4 +36,8 @@ spec:
 	if _, err := Parse([]byte(head + "    - {name: a, bmc: {type: ipmi}}\n")); err == nil || !strings.Contains(err.Error(), "gpus: []") {
 		t.Errorf("inherited by a node that cannot list them: %v", err)
 	}
+	host := strings.Replace(head, `{model: A, pciID: "10de:2331"}`, `{address: "0000:01:00.0"}`, 1)
+	if _, err := Parse([]byte(host + "    - {name: a}\n    - {name: b}\n")); err == nil || !strings.Contains(err.Error(), "node a already has") {
+		t.Errorf("one GPU of the host for two nodes: %v", err)
+	}
 }

@@ -31,7 +31,8 @@ must keep working until it is removed.
 | CI: Tinkerbell installing an OS (`scripts/e2e-tinkerbell.sh`) | done |
 | Guide and example: bmbox nodes in an existing Ironic (`docs/ironic.md`) | done |
 | Made-up GPUs in the Redfish inventory (`pkg/node/redfish_gpu.go`) | done |
-| PCI passthrough | next |
+| A node gets a GPU of the host that is bound to `vfio-pci` (`pkg/engine/passthrough.go`) | done, no physical GPU tested yet |
+| Rest of GPU passthrough: Redfish inventory, binding, several GPUs | next |
 | IPMI Serial over LAN | later |
 | Container runtime becomes the default, libvirt deprecated (0.3.0), then removed (0.4.0), see `docs/roadmap.md` | later |
 

@@ -40,6 +40,23 @@ func TestQEMUArgs(t *testing.T) {
 	}
 }
 
+func TestHostGPUsComeLast(t *testing.T) {
+	c := testMachine(t).cfg
+	plain := qemuArgs(c, "/fw/CODE.fd", "/tmp/q.sock", c.Boot, false, false)
+	c.Passthrough = []string{"0000:41:00.0", "0000:c1:00.0"}
+	args := qemuArgs(c, "/fw/CODE.fd", "/tmp/q.sock", c.Boot, false, false)
+	if !slices.Equal(args[:len(plain)], plain) {
+		t.Errorf("a GPU changes the other devices: %v", args)
+	}
+	want := []string{
+		"-device", "pcie-root-port,id=gpu-port0,chassis=1", "-device", "vfio-pci,id=gpu0,host=0000:41:00.0,bus=gpu-port0",
+		"-device", "pcie-root-port,id=gpu-port1,chassis=2", "-device", "vfio-pci,id=gpu1,host=0000:c1:00.0,bus=gpu-port1",
+	}
+	if got := args[len(plain):]; !slices.Equal(got, want) {
+		t.Errorf("GPUs: %v, want %v", got, want)
+	}
+}
+
 func TestSerialNumberKeepsDiskIndex(t *testing.T) {
 	if got := serialNumber(strings.Repeat("n", 32), 7); len(got) != 20 || !strings.HasSuffix(got, "-disk7") {
 		t.Errorf("serial = %q", got)

@@ -110,14 +110,18 @@ type Node struct {
 	NICs   []NIC    `yaml:"nics"`
 	Boot   []string `yaml:"boot"`
 	BMC    *BMC     `yaml:"bmc"`
-	// GPUs are listed by the Redfish BMC only: the node's operating system
-	// does not see them. They need runtime container. An empty list, unlike
-	// an unset one, is a node without the GPUs of the defaults.
+	// GPUs need runtime container. An empty list, unlike an unset one, is a
+	// node without the GPUs of the defaults.
 	GPUs []GPU `yaml:"gpus"`
 }
 
-// GPU is one or more made-up GPUs of the same model.
+// GPU is a GPU of the host that the node gets, by its PCI address, or one or
+// more made-up GPUs of the same model. The Redfish BMC lists the made-up ones,
+// which the node's operating system does not see.
 type GPU struct {
+	// Address is the only field of a real GPU, like 0000:01:00.0.
+	Address string `yaml:"address"`
+
 	Model string `yaml:"model"`
 	// PCIID is the PCI vendor and device ID, as lspci -n prints it
 	// ("10de:2331").

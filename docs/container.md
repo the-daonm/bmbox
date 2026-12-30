@@ -52,21 +52,10 @@ sudo bmbox power on node1          # also: off, cycle, status
 `off` and `cycle` cut the power, as a BMC does: the operating system does not
 shut down first. With libvirt, use `virsh`.
 
-## GPUs of the host
+## GPUs
 
-bmbox cannot give a node a real GPU yet, only [made-up ones](bmcs.md#made-up-gpus).
-`bmbox doctor` already tells what a host needs for it, and changes nothing:
-
-```console
-$ sudo bmbox doctor
-OK    iommu             on, 16 groups
-INFO  gpu 0000:01:00.0  NVIDIA 10de:25a2 driver nvidia, IOMMU group 14 with 0000:01:00.1 (10de:2291 driver snd_hda_intel)
-                        -> for passthrough, bind to vfio-pci: 0000:01:00.0, 0000:01:00.1 (the host can no longer use them)
-```
-
-- **IOMMU group:** the smallest set of devices that can leave the host. A GPU
-  goes together with everything in its group.
-- **`INFO`:** only needed for passthrough. Labs run without it.
+A node can have a [real GPU](gpu.md) of the host, or list
+[made-up ones](bmcs.md#made-up-gpus) in its BMC.
 
 ## Docker or Podman
 

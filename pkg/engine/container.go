@@ -59,6 +59,9 @@ func (r *containerRuntime) Preflight(ctx context.Context, t *topology.Topology, 
 			return err
 		}
 	}
+	if _, err := passthroughDevices("/", t); err != nil {
+		return err
+	}
 	return checkBMCPorts(t, nets, func(node string) bool {
 		c, err := r.container(ctx, t.Metadata.Name, node)
 		return err == nil && c != nil && c.Running
@@ -109,6 +112,10 @@ func NodeConfig(t *topology.Topology, n *topology.Node, bmcDir string) node.Conf
 		c.NICs = append(c.NICs, node.NIC{MAC: nic.MAC, Bridge: nw.Bridge, MTU: nw.MTU})
 	}
 	for _, g := range n.GPUs {
+		if g.Address != "" {
+			c.Passthrough = append(c.Passthrough, g.Address)
+			continue
+		}
 		vendor, device, _ := strings.Cut(strings.ToLower(g.PCIID), ":")
 		for range g.Count {
 			c.GPUs = append(c.GPUs, node.GPU{Model: g.Model, VendorID: vendor, DeviceID: device, MemoryBytes: uint64(g.Memory)})
@@ -172,6 +179,10 @@ func (r *containerRuntime) EnsureBMCs(ctx context.Context, t *topology.Topology,
 	}
 	prev, _ := ws.LoadState(lab)
 	log("==> Nodes")
+	gpuDevices, err := passthroughDevices("/", t)
+	if err != nil {
+		return err
+	}
 	newPrivileges := r.engine.NeedsNewPrivileges(ctx)
 	var ca *bmc.CA
 	for i := range t.Spec.Nodes {
@@ -232,6 +243,10 @@ func (r *containerRuntime) EnsureBMCs(ctx context.Context, t *topology.Topology,
 		}
 		if _, err := os.Stat("/dev/vhost-net"); err == nil {
 			spec.Devices = append(spec.Devices, "/dev/vhost-net")
+		}
+		if devices := gpuDevices[n.Name]; len(devices) > 0 {
+			spec.Devices = append(spec.Devices, devices...)
+			spec.LockMemory = true
 		}
 		spec.Labels = map[string]string{container.LabelLab: lab, container.LabelNode: n.Name}
 		sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%q", digest, raw, container.RunArgs(spec)))
