@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-30
+
 ### Added
 - `bmbox power on|off|cycle|status NODE` controls the power of a node with
   `runtime: container` from the host, also of one without a BMC.
@@ -142,7 +144,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/the-daonm/bmbox/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/the-daonm/bmbox/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/the-daonm/bmbox/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/the-daonm/bmbox/compare/v0.2.1...v0.2.2
