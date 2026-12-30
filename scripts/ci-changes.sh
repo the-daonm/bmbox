@@ -5,9 +5,9 @@
 # that is all but the slow ones: a new file must be named here before it can
 # skip a test.
 set -eu -o pipefail
-FAST="setup libvirt container ironic"
-# Many minutes each: pull requests only run them for their own files.
-SLOW="metal3"
+FAST="libvirt container ironic"
+# Pull requests only run these for their own files.
+SLOW="setup metal3"
 ALL="$FAST $SLOW"
 need=" "
 files=0
@@ -25,7 +25,8 @@ while read -r f; do
 	scripts/e2e-ironic.* | scripts/cirros-serial.py) need+="ironic metal3 " ;;
 	scripts/e2e-metal3.sh) need+="metal3 " ;;
 	# Only one of the two runtimes.
-	pkg/setup/* | pkg/hypervisor/* | pkg/engine/libvirt.go) need+="setup libvirt " ;;
+	pkg/setup/* | cmd/setup.go) need+="setup libvirt " ;;
+	pkg/hypervisor/* | pkg/engine/libvirt.go) need+="libvirt " ;;
 	pkg/node/* | pkg/container/* | pkg/engine/container.go) need+="container ironic " ;;
 	*) need+="$FAST " ;;
 	esac

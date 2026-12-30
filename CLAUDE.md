@@ -59,9 +59,10 @@ make e2e             # libvirt runtime, needs sudo and `bmbox setup`
 ```
 
 CI runs the end-to-end tests that a pull request's files need, and all of them
-on `main`: `scripts/ci-changes.sh` decides, and runs all but the slow Metal3
-test for a file it does not know. Runs from forks wait for a maintainer's approval. A change to what happens on the host needs a check
-in the matching script.
+on `main`: `scripts/ci-changes.sh` decides. Metal3's test and `bmbox setup` on
+each distribution only run on `main` and for changes to their own files. Runs
+from forks wait for a maintainer's approval. A change to what happens on the
+host needs a check in the matching script.
 
 ## Commits
 
