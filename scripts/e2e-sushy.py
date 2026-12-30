@@ -41,7 +41,10 @@ with auth:
            [sushy.ProcessorType.CPU, sushy.ProcessorType.GPU, sushy.ProcessorType.GPU])
     expect("CPU threads", system.processors.summary.count, 2)
     expect("GPU model", (cpus[1].manufacturer, cpus[1].model), ("NVIDIA", "H100 PCIe"))
-    functions = [f for d in system.pcie_devices.get_members() for f in d.pcie_functions.get_members()]
+    # From a system of its own, as in Ironic: sushy 5.14 cannot refresh one
+    # whose PCIe devices were read.
+    inspected = sushy.Sushy(base, auth=auth, verify=ca).get_system(parts.path)
+    functions = [f for d in inspected.pcie_devices.get_members() for f in d.pcie_functions.get_members()]
     expect("PCI devices", [(f.vendor_id, f.device_id, f.device_class) for f in functions],
            [("0x10de", "0x2331", sushy.resources.system.constants.DeviceClass.DISPLAY_CONTROLLER)] * 2)
     expect("disks (GiB)", [b >> 30 for b in system.simple_storage.disks_sizes_bytes], [20])
