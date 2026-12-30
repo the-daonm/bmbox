@@ -26,6 +26,7 @@ type Status string
 
 const (
 	OK   Status = "ok"
+	Info Status = "info" // only needed for something optional
 	Warn Status = "warn" // works, but something is limited or risky
 	Fail Status = "fail" // up will not work
 )
@@ -62,6 +63,7 @@ func Run(ctx context.Context, opt Options) []Check {
 	add(checkDnsmasq(opt.Tools.Dnsmasq))
 	add(checkIPXE(opt.Tools.Dnsmasq, opt.Tools.IPXE))
 	add(checkBinary())
+	cs = append(cs, checkGPUs("/")...)
 	cs = append(cs, checkLabs(opt.Workspace)...)
 	return cs
 }

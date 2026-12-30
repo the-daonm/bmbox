@@ -135,7 +135,7 @@ prints the libvirt domain XML, both offline.
 | Command | What it does |
 |---|---|
 | `setup` | Install and configure what bmbox needs on this host |
-| `doctor` | Check the host and every lab, with fixes |
+| `doctor` | Check the host, its GPUs and every lab, with fixes |
 | `validate` | Parse and validate a topology |
 | `render [NODE]` | Print the domain XML bmbox would define |
 | `up` | Create or update a lab (`--prune` removes what left the topology) |
@@ -341,6 +341,7 @@ pkg/systemd     transient and persistent units over D-Bus
 pkg/console     serial console client
 pkg/setup       host setup
 pkg/doctor      host checks
+pkg/pci         the host's GPUs and IOMMU
 pkg/workspace   /var/lib/bmbox state
 pkg/logging     quiet, verbose, timestamps
 ```

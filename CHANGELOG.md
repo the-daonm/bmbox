@@ -7,6 +7,11 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `bmbox doctor` reports the IOMMU and, for each GPU of the host, its driver,
+  its IOMMU group and what it needs for passthrough, which is not in bmbox yet.
+  These lines have a new status, `info`, and never make `doctor` fail.
+
 ## [0.2.5] - 2026-12-30
 
 ### Added

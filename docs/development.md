@@ -36,6 +36,7 @@ pkg/systemd     transient and persistent units over D-Bus
 pkg/console     serial console client
 pkg/setup       host setup
 pkg/doctor      host checks
+pkg/pci         the host's GPUs and IOMMU
 pkg/workspace   /var/lib/bmbox state
 pkg/logging     quiet, verbose, timestamps
 ```
