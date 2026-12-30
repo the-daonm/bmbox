@@ -13,7 +13,6 @@ here is also tested by hand, and the changelog says on what hardware.
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.6 | `bmbox doctor` reports the IOMMU, its groups and the driver of each GPU. Written, not released | It says what is missing for passthrough, and changes nothing |
 | 0.2.7 | A node gets a real GPU by PCI address, if it is already bound to `vfio-pci` | `lspci` and the vendor's driver work in the node; the container has only that GPU's `/dev/vfio` devices and is not privileged |
 | 0.2.8 | The Redfish inventory shows the real GPU | Its IDs match those `lspci` prints on the host |
 | 0.2.9 | bmbox binds the GPU to `vfio-pci` and gives it back | `destroy` restores the driver it had; `up` refuses a GPU in use, or one that shares its IOMMU group with other devices |

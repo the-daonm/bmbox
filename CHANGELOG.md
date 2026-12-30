@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-30
+
 ### Added
 - `bmbox doctor` reports the IOMMU and, for each GPU of the host, its driver,
   its IOMMU group and what it needs for passthrough, which is not in bmbox yet.
@@ -149,7 +151,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/the-daonm/bmbox/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/the-daonm/bmbox/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/the-daonm/bmbox/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/the-daonm/bmbox/compare/v0.2.2...v0.2.3
