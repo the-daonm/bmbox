@@ -6,12 +6,6 @@ and there are no dates. What is released is in the [changelog](changelog.md).
 A patch release (`0.2.1`) never changes what an existing topology does.
 Changes that do wait for a minor one (`0.3.0`).
 
-## Daily use
-
-| Version | What | Done when |
-|---|---|---|
-| 0.2.5 | `bmbox power on\|off\|cycle\|status NODE`, with the container runtime. Written, not released | It works on a node without a BMC, over the agent's control socket |
-
 ## PCI passthrough
 
 Needs a host with an IOMMU and a GPU to spare. CI has neither, so each release
