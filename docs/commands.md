@@ -10,6 +10,7 @@
 | `status` | Power state, DHCP leases and BMC health of each node |
 | `credentials [NODE]` | BMC endpoint, username, password and CA |
 | `console NODE` | Attach to a node's serial console |
+| `power on\|off\|cycle\|status NODE` | A node's power, without its BMC (`runtime: container`) |
 | `list` | Labs on this host |
 | `destroy` | Remove everything `up` created for a lab |
 

@@ -10,7 +10,7 @@ Changes that do wait for a minor one (`0.3.0`).
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.5 | `bmbox power on\|off\|cycle\|status NODE`, with the container runtime | It works on a node without a BMC, over the agent's control socket |
+| 0.2.5 | `bmbox power on\|off\|cycle\|status NODE`, with the container runtime. Written, not released | It works on a node without a BMC, over the agent's control socket |
 
 ## PCI passthrough
 

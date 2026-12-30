@@ -170,6 +170,7 @@ spec:
   networks: [{name: prov, external: true, bridge: $EXT}]
   nodes:
     - {name: n1, memory: 1GiB, boot: [network], nics: [{network: prov, mac: "52:54:00:91:00:01"}], bmc: {port: 8395}}
+    - {name: n2, memory: 1GiB, nics: [{network: prov}]}
 YAML
 check "make a bridge outside bmbox" bash -c "sudo ip link add $EXT type bridge && sudo ip link set $EXT up"
 check "up on an existing bridge" bm up -f "$TMP/external.yaml"
@@ -178,6 +179,19 @@ URL=$(cred endpoint); PW=$(cred password)
 check "power on" reset On
 on_bridge() { bridge fdb show br $EXT | grep -i '^52:54:00:91:00:01' | grep -qv permanent; }
 check "the node's traffic reaches the bridge" wait_for 60 on_bridge
+is() { [ "$(bm power status --lab $LAB "$1")" = "$2" ]; }
+check "bmbox power agrees with the BMC" is n1 running
+check "bmbox power: a node without a BMC is off" is n2 shutoff
+check "bmbox power: cycle needs it to be on" bash -c "! sudo '$BMBOX' power cycle --lab $LAB n2"
+check "bmbox power: on" bm power on --lab $LAB n2
+check "bmbox power: it is on" is n2 running
+check "bmbox power: its firmware runs" wait_for 30 sudo grep -aq PXE /run/bmbox/$LAB/n2.serial.log
+check "bmbox power: cycle" bm power cycle --lab $LAB n2
+check "bmbox power: still on" is n2 running
+check "bmbox power: off" bm power off --lab $LAB n2
+check "bmbox power: it is off" is n2 shutoff
+check "bmbox power: only root" bash -c "! '$BMBOX' power on --lab $LAB n2"
+check "bmbox power: still off" is n2 shutoff
 check "destroy" bm destroy --lab $LAB
 check "the bridge is still there" ip link show $EXT
 check "nothing is attached to it" bash -c "[ -z \"\$(ip -o link show master $EXT)\" ]"

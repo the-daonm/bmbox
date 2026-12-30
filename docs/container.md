@@ -41,6 +41,17 @@ sudo bmbox status
 `credentials`, `console` and `destroy` work as with libvirt. `render` prints
 libvirt XML, which this runtime does not use.
 
+## Power without a BMC
+
+A node need not have a BMC. `power` controls it from the host, as root:
+
+```bash
+sudo bmbox power on node1          # also: off, cycle, status
+```
+
+`off` and `cycle` cut the power, as a BMC does: the operating system does not
+shut down first. With libvirt, use `virsh`.
+
 ## Docker or Podman
 
 With both installed, bmbox uses Docker. To use Podman, set it for the first
