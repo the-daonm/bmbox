@@ -6,14 +6,6 @@ and there are no dates. What is released is in the [changelog](changelog.md).
 A patch release (`0.2.1`) never changes what an existing topology does.
 Changes that do wait for a minor one (`0.3.0`).
 
-## Provisioning tools
-
-CI installs a system with each tool the README names.
-
-| Version | What | Done when |
-|---|---|---|
-| 0.2.4 | Ironic end-to-end test covers GPUs | `pci_devices` of the inspected node has them, and its CPU count is still right |
-
 ## Daily use
 
 | Version | What | Done when |
