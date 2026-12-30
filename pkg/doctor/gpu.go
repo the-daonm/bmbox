@@ -57,19 +57,12 @@ func checkGPU(g pci.GPU) Check {
 		return c // the iommu check has the fix
 	}
 	group := "IOMMU group " + g.Group
-	bind := []string{}
-	if g.Driver != pci.VFIO {
-		bind = append(bind, g.Address)
-	}
+	bind := g.NeedVFIO()
 	var peers, foreign []string
 	for _, p := range g.Peers {
 		peers = append(peers, p.Address+" ("+describe(p)+")")
 		if !g.SameCard(p) {
 			foreign = append(foreign, p.Address)
-		}
-		// VFIO takes a group whose other devices have no driver.
-		if p.Driver != pci.VFIO && p.Driver != "" {
-			bind = append(bind, p.Address)
 		}
 	}
 	if len(peers) > 0 {
