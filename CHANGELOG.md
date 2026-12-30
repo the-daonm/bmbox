@@ -7,6 +7,10 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- The Ironic guide shows how inspection finds [made-up GPUs](https://the-daonm.github.io/bmbox/ironic/#gpu-servers),
+  which CI now checks.
+
 ## [0.2.3] - 2026-12-30
 
 ### Added
