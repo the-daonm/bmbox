@@ -104,6 +104,8 @@ nodes:
 
 `spec.defaults.gpus` gives them to every node that does not set its own, and
 `gpus: []` is a node without any. Nodes that have GPUs need a Redfish BMC.
+[`examples/gpu.yaml`](https://github.com/the-daonm/bmbox/blob/main/examples/gpu.yaml)
+is a small GPU cluster.
 
 Each one is a processor of type `GPU` under `Processors` and a PCIe device
 under `PCIeDevices` of the system. Ironic's Redfish inspection adds them to

@@ -9,7 +9,7 @@ versions may change behaviour.
 
 ### Added
 - `spec.defaults.gpus` gives made-up GPUs to every node that does not set its
-  own.
+  own, and `examples/gpu.yaml` is a small GPU cluster.
 
 ## [0.2.1] - 2026-12-30
 
