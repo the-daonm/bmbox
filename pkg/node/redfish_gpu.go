@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/the-daonm/bmbox/pkg/pci"
 )
 
 // Each GPU is in the inventory twice, as in a real server's: as a processor,
 // with its model and memory, and as a PCIe device, with the IDs that Ironic's
 // inspection reads.
-
-// pciVendors are the makers of GPUs, by PCI vendor ID.
-var pciVendors = map[string]string{"10de": "NVIDIA", "1002": "AMD", "8086": "Intel"}
 
 func gpuID(i int) string { return fmt.Sprintf("GPU%d", i) }
 
@@ -96,7 +95,7 @@ func pcieFunctionDoc(path, device string, g GPU) object {
 }
 
 func withManufacturer(doc object, g GPU) object {
-	if name := pciVendors[g.VendorID]; name != "" {
+	if name := pci.Vendors[g.VendorID]; name != "" {
 		doc["Manufacturer"] = name
 	}
 	return doc
