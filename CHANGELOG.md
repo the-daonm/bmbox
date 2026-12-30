@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-30
+
 ### Added
 - The Ironic guide shows how inspection finds [made-up GPUs](https://the-daonm.github.io/bmbox/ironic/#gpu-servers),
   which CI now checks.
@@ -132,7 +134,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/the-daonm/bmbox/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/the-daonm/bmbox/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/the-daonm/bmbox/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/the-daonm/bmbox/compare/v0.2.0...v0.2.1
