@@ -28,6 +28,8 @@ p.add_argument("--system", required=True, help="Redfish URL of the node's system
 p.add_argument("--ca", required=True)
 p.add_argument("--password", required=True)
 p.add_argument("--mac", required=True)
+p.add_argument("--cpus", type=int, required=True, help="CPUs the node has")
+p.add_argument("--gpu", action="append", default=[], help="PCI vendor:device ID of a GPU in the inventory, once for each")
 p.add_argument("--serial-log", required=True)
 p.add_argument("--kernel", required=True, help="kernel of the deploy ramdisk")
 p.add_argument("--initrd", required=True)
@@ -185,6 +187,17 @@ try:
     say(f"  found {n['properties']}")
     if n["properties"].get("cpu_arch") != "x86_64" or not n["properties"].get("local_gb"):
         sys.exit("inspection did not find the hardware")
+    inventory = call("GET", f"/v1/nodes/{node}/inventory")["inventory"]
+    # Ironic 39 keeps the 0x of Redfish, later versions drop it.
+    gpus = sorted(":".join(d[k].lower().removeprefix("0x") for k in ("vendor_id", "product_id"))
+                  for d in inventory.get("pci_devices", []))
+    cpu = inventory["cpu"]
+    say(f"  found PCI devices {gpus}, {cpu['count']} CPUs in {cpu.get('socket_count')} socket")
+    if gpus != sorted(a.gpu):
+        sys.exit(f"inspection did not find the GPUs {sorted(a.gpu)}: {inventory.get('pci_devices')}")
+    # GPUs are processors in Redfish too, and must not count as CPUs.
+    if cpu["count"] != a.cpus or cpu.get("socket_count") != 1:
+        sys.exit(f"inspection found other CPUs than {a.cpus} in 1 socket: {cpu}")
     provision("provide", "available", 60)
 
     with open(a.image, "rb") as f:
