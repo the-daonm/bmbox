@@ -55,14 +55,30 @@ type GPU struct {
 	Peers []Device
 }
 
+// NeedVFIO lists what must still be bound to vfio-pci before a node can have
+// the GPU. VFIO takes a group whose other devices have no driver.
+func (g GPU) NeedVFIO() []string {
+	var out []string
+	if g.Driver != VFIO {
+		out = append(out, g.Address)
+	}
+	for _, p := range g.Peers {
+		if p.Driver != VFIO && p.Driver != "" {
+			out = append(out, p.Address)
+		}
+	}
+	return out
+}
+
 // Host is where to read, "/" except in tests.
 type Host string
 
-func (h Host) path(p string) string { return filepath.Join(string(h), p) }
+// Path is where p of the host is.
+func (h Host) Path(p string) string { return filepath.Join(string(h), p) }
 
 // GPUs lists the GPUs of the host by address, without virtual functions.
 func (h Host) GPUs() ([]GPU, error) {
-	dir := h.path("sys/bus/pci/devices")
+	dir := h.Path("sys/bus/pci/devices")
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil // no PCI bus
@@ -115,7 +131,7 @@ func link(dir, name string) string {
 
 // IOMMUGroups is the number of groups, 0 when the IOMMU is off.
 func (h Host) IOMMUGroups() int {
-	entries, _ := os.ReadDir(h.path("sys/kernel/iommu_groups"))
+	entries, _ := os.ReadDir(h.Path("sys/kernel/iommu_groups"))
 	return len(entries)
 }
 
@@ -123,7 +139,7 @@ func (h Host) IOMMUGroups() int {
 // "IVRS" for AMD's, "" when the firmware reports none.
 func (h Host) IOMMUTable() string {
 	for _, t := range []string{"DMAR", "IVRS"} {
-		if _, err := os.Stat(h.path("sys/firmware/acpi/tables/" + t)); err == nil {
+		if _, err := os.Stat(h.Path("sys/firmware/acpi/tables/" + t)); err == nil {
 			return t
 		}
 	}
@@ -133,14 +149,14 @@ func (h Host) IOMMUTable() string {
 // HasVFIO reports whether the running kernel has the vfio-pci driver, loaded
 // or not.
 func (h Host) HasVFIO() bool {
-	if _, err := os.Stat(h.path("sys/bus/pci/drivers/" + VFIO)); err == nil {
+	if _, err := os.Stat(h.Path("sys/bus/pci/drivers/" + VFIO)); err == nil {
 		return true
 	}
-	release, err := os.ReadFile(h.path("proc/sys/kernel/osrelease"))
+	release, err := os.ReadFile(h.Path("proc/sys/kernel/osrelease"))
 	if err != nil {
 		return false
 	}
-	modules := h.path("lib/modules/" + strings.TrimSpace(string(release)))
+	modules := h.Path("lib/modules/" + strings.TrimSpace(string(release)))
 	for _, f := range []string{"modules.dep", "modules.builtin"} {
 		b, err := os.ReadFile(filepath.Join(modules, f))
 		if err == nil && strings.Contains(string(b), "/"+VFIO+".ko") {

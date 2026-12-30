@@ -130,6 +130,13 @@ func qemuArgs(c Config, loader, qmpSocket string, order []string, vhost, media b
 		}
 		args = append(args, "-drive", drive, "-device", "ide-cd,bus=ide.0,id="+cdDevice+",drive=cdrom"+index[cdDevice])
 	}
+	// Last, so that a GPU does not move the other devices to other slots,
+	// which would rename the NICs of an installed system.
+	for i, address := range c.Passthrough {
+		args = append(args,
+			"-device", fmt.Sprintf("pcie-root-port,id=gpu-port%d,chassis=%d", i, i+1),
+			"-device", fmt.Sprintf("vfio-pci,id=gpu%d,host=%s,bus=gpu-port%d", i, address, i))
+	}
 	return args
 }
 

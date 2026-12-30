@@ -172,7 +172,11 @@ spec:
     - {name: n1, memory: 1GiB, boot: [network], nics: [{network: prov, mac: "52:54:00:91:00:01"}], bmc: {port: 8395}}
     - {name: n2, memory: 1GiB, nics: [{network: prov}]}
 YAML
+sed 's/nics: \[{network: prov}\]}/nics: [{network: prov}], gpus: [{address: "ffff:7f:1f.7"}]}/' "$TMP/external.yaml" >"$TMP/gpu.yaml"
+no_gpu() { ! bm up -f "$TMP/gpu.yaml" >"$TMP/gpu.out" 2>&1 && grep -q "node n2: GPU ffff:7f:1f.7: this host has no such GPU" "$TMP/gpu.out"; }
 check "make a bridge outside bmbox" bash -c "sudo ip link add $EXT type bridge && sudo ip link set $EXT up"
+check "a GPU that the host does not have is refused" no_gpu
+check "nothing was created for it" bash -c "! sudo $ENGINE inspect $N"
 check "up on an existing bridge" bm up -f "$TMP/external.yaml"
 bm credentials --lab $LAB -o json >"$TMP/creds"
 URL=$(cred endpoint); PW=$(cred password)

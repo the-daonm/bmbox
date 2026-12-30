@@ -45,6 +45,9 @@ type Config struct {
 	// GPUs only exist in the Redfish inventory, QEMU gets none.
 	GPUs []GPU `json:"gpus,omitempty"`
 
+	// Passthrough are the PCI addresses of the host's GPUs that the node gets.
+	Passthrough []string `json:"passthrough,omitempty"`
+
 	BMC *BMCConfig `json:"bmc,omitempty"`
 }
 

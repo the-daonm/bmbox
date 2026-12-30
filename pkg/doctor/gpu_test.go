@@ -1,101 +1,51 @@
 package doctor
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/the-daonm/bmbox/pkg/pci"
+	"github.com/the-daonm/bmbox/pkg/pci/pcitest"
 )
-
-type fakeDevice struct {
-	address, vendor, id, class, driver, group string
-	bootVGA, virtual                          bool
-}
-
-// fakeHost makes the files of a host that the checks read.
-func fakeHost(t *testing.T, files []string, devices ...fakeDevice) pci.Host {
-	t.Helper()
-	root := t.TempDir()
-	write := func(name, content string) {
-		p := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("proc/sys/kernel/osrelease", "7.1.0\n")
-	for _, f := range files {
-		write(f, "kernel/drivers/vfio/pci/vfio-pci.ko.zst: kernel/drivers/vfio/vfio.ko.zst\n")
-	}
-	for _, d := range devices {
-		dir := "sys/bus/pci/devices/" + d.address
-		write(dir+"/vendor", "0x"+d.vendor+"\n")
-		write(dir+"/device", "0x"+d.id+"\n")
-		write(dir+"/class", "0x"+d.class+"\n")
-		link := func(name, target string) {
-			if err := os.Symlink(target, filepath.Join(root, dir, name)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if d.bootVGA {
-			write(dir+"/boot_vga", "1\n")
-		}
-		if d.driver != "" {
-			link("driver", "../../../../bus/pci/drivers/"+d.driver)
-		}
-		if d.virtual {
-			link("physfn", "../0000:41:00.0")
-		}
-		if d.group != "" {
-			link("iommu_group", "../../../../kernel/iommu_groups/"+d.group)
-			write("sys/kernel/iommu_groups/"+d.group+"/type", "DMA\n")
-		}
-	}
-	return pci.Host(root)
-}
 
 func TestCheckGPUs(t *testing.T) {
 	const modules = "lib/modules/7.1.0/modules.dep"
-	gpu := fakeDevice{address: "0000:41:00.0", vendor: "10de", id: "2331", class: "030200", driver: "nvidia", group: "7"}
-	with := func(d fakeDevice, change func(*fakeDevice)) fakeDevice { change(&d); return d }
-	audio := fakeDevice{address: "0000:41:00.1", vendor: "10de", id: "22ba", class: "040300", driver: "snd_hda_intel", group: "7"}
-	port := fakeDevice{address: "0000:40:01.0", vendor: "8086", id: "352a", class: "060400", driver: "pcieport", group: "7"}
-	bmc := fakeDevice{address: "0000:03:00.0", vendor: "1a03", id: "2000", class: "030000", driver: "ast", group: "2", bootVGA: true}
-	noGroup := with(gpu, func(d *fakeDevice) { d.group = "" })
-	vfio := func(d *fakeDevice) { d.driver = "vfio-pci" }
+	gpu := pcitest.Device{Address: "0000:41:00.0", Vendor: "10de", ID: "2331", Class: "030200", Driver: "nvidia", Group: "7"}
+	with := func(d pcitest.Device, change func(*pcitest.Device)) pcitest.Device { change(&d); return d }
+	audio := pcitest.Device{Address: "0000:41:00.1", Vendor: "10de", ID: "22ba", Class: "040300", Driver: "snd_hda_intel", Group: "7"}
+	port := pcitest.Device{Address: "0000:40:01.0", Vendor: "8086", ID: "352a", Class: "060400", Driver: "pcieport", Group: "7"}
+	bmc := pcitest.Device{Address: "0000:03:00.0", Vendor: "1a03", ID: "2000", Class: "030000", Driver: "ast", Group: "2", BootVGA: true}
+	noGroup := with(gpu, func(d *pcitest.Device) { d.Group = "" })
+	vfio := func(d *pcitest.Device) { d.Driver = "vfio-pci" }
 
 	for _, c := range []struct {
 		name    string
 		files   []string
-		devices []fakeDevice
+		devices []pcitest.Device
 		want    []string // STATUS name: part of the detail | part of the fix
 		not     string
 	}{
-		{"no GPU, only the display of the server's BMC", nil, []fakeDevice{bmc}, []string{"ok gpu: none|"}, "1a03"},
-		{"Intel IOMMU off", []string{modules, "sys/firmware/acpi/tables/DMAR"}, []fakeDevice{noGroup},
+		{"no GPU, only the display of the server's BMC", nil, []pcitest.Device{bmc}, []string{"ok gpu: none|"}, "1a03"},
+		{"Intel IOMMU off", []string{modules, "sys/firmware/acpi/tables/DMAR"}, []pcitest.Device{noGroup},
 			[]string{"info iommu: does not use|intel_iommu=on", "info gpu 0000:41:00.0: no IOMMU group|"}, ""},
-		{"AMD IOMMU off", []string{modules, "sys/firmware/acpi/tables/IVRS"}, []fakeDevice{noGroup},
+		{"AMD IOMMU off", []string{modules, "sys/firmware/acpi/tables/IVRS"}, []pcitest.Device{noGroup},
 			[]string{"info iommu: does not use|amd_iommu=off", "info gpu 0000:41:00.0: no IOMMU group|"}, ""},
-		{"no IOMMU and no driver", nil, []fakeDevice{noGroup},
+		{"no IOMMU and no driver", nil, []pcitest.Device{noGroup},
 			[]string{"info iommu: firmware reports no|VT-d", "info vfio-pci: no vfio-pci|reboot", "info gpu 0000:41:00.0: no IOMMU group|"}, ""},
-		{"in use, with its audio", []string{modules}, []fakeDevice{port, gpu, audio, bmc},
+		{"in use, with its audio", []string{modules}, []pcitest.Device{port, gpu, audio, bmc},
 			[]string{"ok iommu: on, 2 groups|", "info gpu 0000:41:00.0: NVIDIA 10de:2331 driver nvidia, IOMMU group 7 with 0000:41:00.1|bind to vfio-pci: 0000:41:00.0, 0000:41:00.1 ("}, "0000:40:01.0"},
-		{"ready", []string{modules}, []fakeDevice{port, with(gpu, vfio), with(audio, func(d *fakeDevice) { d.driver = "" })},
+		{"ready", []string{modules}, []pcitest.Device{port, with(gpu, vfio), with(audio, func(d *pcitest.Device) { d.Driver = "" })},
 			[]string{"ok iommu: on|", "ok gpu 0000:41:00.0: ready for passthrough|"}, ""},
-		{"only its audio is left", []string{modules}, []fakeDevice{with(gpu, vfio), audio},
+		{"only its audio is left", []string{modules}, []pcitest.Device{with(gpu, vfio), audio},
 			[]string{"ok iommu: on|", "info gpu 0000:41:00.0: vfio-pci|bind to vfio-pci: 0000:41:00.1 ("}, "ready"},
-		{"shares its group with a NIC", []string{modules}, []fakeDevice{gpu, {address: "0000:42:00.0", vendor: "8086", id: "1592", class: "020000", driver: "ice", group: "7"}},
+		{"shares its group with a NIC", []string{modules}, []pcitest.Device{gpu, {Address: "0000:42:00.0", Vendor: "8086", ID: "1592", Class: "020000", Driver: "ice", Group: "7"}},
 			[]string{"ok iommu: on|", "info gpu 0000:41:00.0: 0000:42:00.0|0000:42:00.0 are not part of the GPU"}, "ready"},
-		{"the host's display", []string{modules}, []fakeDevice{with(gpu, func(d *fakeDevice) { d.bootVGA = true })},
+		{"the host's display", []string{modules}, []pcitest.Device{with(gpu, func(d *pcitest.Device) { d.BootVGA = true })},
 			[]string{"ok iommu: on|", "info gpu 0000:41:00.0: console is on it|use another GPU"}, "bind to"},
-		{"virtual functions are not listed", []string{modules}, []fakeDevice{gpu, with(gpu, func(d *fakeDevice) { d.address, d.group, d.virtual = "0000:41:00.4", "9", true })},
+		{"virtual functions are not listed", []string{modules}, []pcitest.Device{gpu, with(gpu, func(d *pcitest.Device) { d.Address, d.Group, d.Virtual = "0000:41:00.4", "9", true })},
 			[]string{"ok iommu: on|", "info gpu 0000:41:00.0: group 7|"}, "0000:41:00.4"},
 	} {
-		cs := checkGPUs(fakeHost(t, c.files, c.devices...))
+		cs := checkGPUs(pcitest.Host(t, c.files, c.devices...))
 		if len(cs) != len(c.want) {
 			t.Errorf("%s: %d checks, want %d: %+v", c.name, len(cs), len(c.want), cs)
 			continue

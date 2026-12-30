@@ -134,7 +134,7 @@ func (t *Topology) ApplyDefaults() {
 			n.GPUs = append([]GPU(nil), d.GPUs...)
 		}
 		for j := range n.GPUs {
-			if n.GPUs[j].Count == 0 {
+			if n.GPUs[j].Address == "" && n.GPUs[j].Count == 0 {
 				n.GPUs[j].Count = 1
 			}
 		}

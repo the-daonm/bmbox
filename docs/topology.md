@@ -19,6 +19,7 @@ Everything except names has a default.
 | `nodes[].cpus`, `memory`, `disks`, `boot` | from `defaults` | Node hardware |
 | `nodes[].nics[]` | | `network`, `mac` (stable default), `ip` (fixed DHCP address) |
 | `nodes[].gpus[]` | from `defaults`, else none | `model`, `pciID`, `memory`, `count` (default 1): GPUs that only the Redfish BMC lists (see [BMCs](bmcs.md#made-up-gpus)) |
+| `nodes[].gpus[].address` | | PCI address of a GPU of the host that the node gets, instead of the fields above (see [GPUs](gpu.md)) |
 | `nodes[].bmc.type` | `redfish` | `redfish` or `ipmi` |
 | `nodes[].bmc.address`, `port` | `127.0.0.1`, 8300+ / 6330+ | Where the BMC listens |
 | `nodes[].bmc.username` | `admin` | |

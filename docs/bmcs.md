@@ -112,7 +112,8 @@ under `PCIeDevices` of the system. Ironic's Redfish inspection adds them to
 `pci_devices` in the node's inventory.
 
 Only the BMC knows them: the node's operating system sees no GPU, so
-`lspci`, drivers and inspection from a ramdisk do not find any.
+`lspci`, drivers and inspection from a ramdisk do not find any. For that, give
+it a [real GPU](gpu.md).
 
 ## Passwords
 

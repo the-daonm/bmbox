@@ -193,6 +193,9 @@ type Spec struct {
 	ReadOnly []string // host paths mounted read-only at the same path
 	Writable []string // host paths mounted at the same path
 	Cmd      []string
+	// LockMemory lifts the limit on locked memory: VFIO locks all of the
+	// memory of a node that has a device of the host.
+	LockMemory bool
 	// NewPrivileges leaves out no-new-privileges, see
 	// Engine.NeedsNewPrivileges.
 	NewPrivileges bool
@@ -221,6 +224,9 @@ func RunArgs(s Spec) []string {
 		if v := s.Labels[k]; v != "" {
 			args = append(args, "--label", k+"="+v)
 		}
+	}
+	if s.LockMemory {
+		args = append(args, "--ulimit", "memlock=-1:-1")
 	}
 	for _, d := range s.Devices {
 		args = append(args, "--device", d)

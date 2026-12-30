@@ -6,13 +6,16 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 var (
-	nameRE    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-	pciIDRE   = regexp.MustCompile(`^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$`)
-	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+	// As sysfs names devices. The domain can have more than four digits.
+	pciAddressRE = regexp.MustCompile(`^[0-9a-f]{4,}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$`)
+	pciIDRE      = regexp.MustCompile(`^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$`)
+	envNameRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 const (
@@ -283,6 +286,7 @@ func (t *Topology) validateNodes(v *validator) {
 	ips := map[netip.Addr]string{}
 	bmcPorts := map[int][]bmcBinding{}
 
+	gpus := map[string]string{} // address -> node
 	for i, n := range t.Spec.Nodes {
 		path := fmt.Sprintf("spec.nodes[%d]", i)
 		v.name(path+".name", n.Name, maxNameLen)
@@ -335,7 +339,7 @@ func (t *Topology) validateNodes(v *validator) {
 			}
 		}
 
-		t.validateGPUs(v, path+".gpus", n)
+		t.validateGPUs(v, path+".gpus", n, gpus)
 
 		v.boot(path+".boot", n.Boot)
 		for _, b := range n.Boot {
@@ -400,16 +404,34 @@ func (t *Topology) validateNodes(v *validator) {
 	}
 }
 
-func (t *Topology) validateGPUs(v *validator, path string, n Node) {
+func (t *Topology) validateGPUs(v *validator, path string, n Node, owners map[string]string) {
 	if len(n.GPUs) == 0 {
 		return
 	}
-	if t.Spec.Runtime != RuntimeContainer || n.BMC == nil || n.BMC.Type != BMCRedfish {
-		v.addf(path, "needs runtime: %s and a %s BMC, which is what lists them (gpus: [] is a node without those of spec.defaults)", RuntimeContainer, BMCRedfish)
+	madeUp := slices.ContainsFunc(n.GPUs, func(g GPU) bool { return g.Address == "" })
+	switch {
+	case t.Spec.Runtime != RuntimeContainer:
+		v.addf(path, "needs runtime: %s", RuntimeContainer)
+	case madeUp && (n.BMC == nil || n.BMC.Type != BMCRedfish):
+		v.addf(path, "needs a %s BMC, which is what lists them (gpus: [] is a node without those of spec.defaults)", BMCRedfish)
 	}
 	total := 0
 	for i, g := range n.GPUs {
 		p := fmt.Sprintf("%s[%d]", path, i)
+		if g.Address != "" {
+			total++
+			if !pciAddressRE.MatchString(g.Address) {
+				v.addf(p+".address", "%q must be a PCI address, like 0000:01:00.0 (see bmbox doctor)", g.Address)
+			}
+			if g != (GPU{Address: g.Address}) {
+				v.addf(p, "address is a GPU of the host: model, pciID, memory and count are for made-up ones")
+			}
+			if other, ok := owners[g.Address]; ok {
+				v.addf(p+".address", "node %s already has %s", other, g.Address)
+			}
+			owners[g.Address] = n.Name
+			continue
+		}
 		if strings.TrimSpace(g.Model) == "" {
 			v.addf(p+".model", "is required")
 		}
