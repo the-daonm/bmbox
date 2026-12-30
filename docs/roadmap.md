@@ -10,7 +10,7 @@ Changes that do wait for a minor one (`0.3.0`).
 
 | Version | What | Done when |
 |---|---|---|
-| 0.2.2 | `spec.defaults.gpus`, and an example topology of a GPU cluster | Nodes inherit them, and `gpus: []` on a node opts out |
+| 0.2.2 | `spec.defaults.gpus`, and an example topology of a GPU cluster. Written, not released | Nodes inherit them, and `gpus: []` on a node opts out |
 | 0.2.3 | Ironic end-to-end test covers GPUs | `pci_devices` of the inspected node has them, and its CPU count is still right |
 
 ## Daily use

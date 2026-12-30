@@ -405,7 +405,7 @@ func (t *Topology) validateGPUs(v *validator, path string, n Node) {
 		return
 	}
 	if t.Spec.Runtime != RuntimeContainer || n.BMC == nil || n.BMC.Type != BMCRedfish {
-		v.addf(path, "needs runtime: %s and a %s BMC, which is what lists them", RuntimeContainer, BMCRedfish)
+		v.addf(path, "needs runtime: %s and a %s BMC, which is what lists them (gpus: [] is a node without those of spec.defaults)", RuntimeContainer, BMCRedfish)
 	}
 	total := 0
 	for i, g := range n.GPUs {

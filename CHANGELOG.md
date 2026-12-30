@@ -7,6 +7,10 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+### Added
+- `spec.defaults.gpus` gives made-up GPUs to every node that does not set its
+  own.
+
 ## [0.2.1] - 2026-12-30
 
 ### Added
