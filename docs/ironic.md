@@ -122,6 +122,23 @@ With inspection over Redfish and `ipxe`, also set
 `[inspector]update_pxe_enabled = false`, see
 [DHCP and netboot](netboot.md#install-with-ironic).
 
+## GPU servers
+
+Give the nodes [made-up GPUs](bmcs.md#made-up-gpus), and inspection over
+Redfish (`--inspect-interface redfish`) lists them:
+
+```bash
+openstack baremetal node inventory save bm1 | jq .inventory.pci_devices
+```
+
+Each has a `vendor_id` and a `product_id`, such as `0x10de` and `0x2331`.
+Ironic 39 keeps the `0x` that Redfish has, Ironic 40 drops it: write the IDs in
+your inspection rules and in `pci_device_alias` as your version does. The CPU
+count does not include the GPUs.
+
+Inspection with the ramdisk (`agent`) does not find them: it looks at the
+hardware from inside the node.
+
 ## When it does not work
 
 | Symptom | Look at |

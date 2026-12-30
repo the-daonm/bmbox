@@ -121,7 +121,8 @@ spec:
   networks: [{name: pxe, cidr: $GATEWAY/24, dhcp: {}}]
   $NETBOOT
   nodes:
-    - {name: n1, cpus: 2, memory: 4GiB, boot: [disk], disks: [{size: 10GiB}], nics: [{network: pxe, mac: "52:54:00:92:00:01"}], bmc: {port: 8396}}
+    - {name: n1, cpus: 2, memory: 4GiB, boot: [disk], disks: [{size: 10GiB}], nics: [{network: pxe, mac: "52:54:00:92:00:01"}], bmc: {port: 8396},
+       gpus: [{model: H100 PCIe, pciID: "10de:2331", memory: 80GiB, count: 2}]}
 YAML
 bm up -f "$TMP/lab.yaml"
 bm credentials --lab $LAB -o json >"$TMP/creds"
@@ -131,6 +132,6 @@ touch "$TMP/serial.log"
 sudo tail -n +1 -F /run/bmbox/$LAB/n1.serial.log >"$TMP/serial.log" 2>/dev/null &
 "$PYTHON" "$HERE/e2e-ironic.py" --dir "$TMP/work" --gateway $GATEWAY \
 	--system "$(cred endpoint)" --ca "$(cred caCert)" --password "$(cred password)" \
-	--mac 52:54:00:92:00:01 --serial-log "$TMP/serial.log" \
+	--mac 52:54:00:92:00:01 --cpus 2 --gpu 10de:2331 --gpu 10de:2331 --serial-log "$TMP/serial.log" \
 	--kernel "$TMP/work/files/ipa.kernel" --initrd "$TMP/work/files/ipa.initramfs" \
 	--image "$TMP/work/files/cirros.img" ${BOOT_ARGS[@]+"${BOOT_ARGS[@]}"}
