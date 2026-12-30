@@ -31,7 +31,7 @@ must keep working until it is removed.
 | Made-up GPUs in the Redfish inventory (`pkg/node/redfish_gpu.go`) | done |
 | PCI passthrough | next |
 | IPMI Serial over LAN | later |
-| Container runtime becomes the default, libvirt deprecated, removed for 1.0 | later |
+| Container runtime becomes the default, libvirt deprecated (0.3.0), then removed (0.4.0), see `docs/roadmap.md` | later |
 
 Rules for the container runtime:
 - Nothing new on the host: what a lab needs goes in the image

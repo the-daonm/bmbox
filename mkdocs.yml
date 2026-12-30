@@ -60,4 +60,5 @@ nav:
       - Files: files.md
   - Project:
       - Development: development.md
+      - Roadmap: roadmap.md
       - Changelog: changelog.md
