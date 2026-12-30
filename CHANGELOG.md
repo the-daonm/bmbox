@@ -7,6 +7,8 @@ versions may change behaviour.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-30
+
 ### Added
 - `spec.defaults.gpus` gives made-up GPUs to every node that does not set its
   own, and `examples/gpu.yaml` is a small GPU cluster.
@@ -114,7 +116,8 @@ First public release.
   traffic on lab bridges under `bridge-nf-call-iptables`, orphan detection
   and `--prune`.
 
-[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/the-daonm/bmbox/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/the-daonm/bmbox/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/the-daonm/bmbox/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/the-daonm/bmbox/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/the-daonm/bmbox/releases/tag/v0.1.0
