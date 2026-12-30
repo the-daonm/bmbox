@@ -17,7 +17,7 @@ lab (`e2e`, subnet 172.30.90.0/24, BMC ports 8390/6390): up, Redfish and
 IPMI power control, netboot to a kernel on the serial console, console,
 convergence and `--prune`, traffic past a `FORWARD` drop, a simulated reboot,
 locking and destroy. It fails if anything outside its lab changed on the
-host. CI runs it on every pull request on GitHub-hosted runners (which
+host. CI runs it when a pull request needs it, on GitHub-hosted runners (which
 have KVM), after preparing them with `bmbox setup`.
 
 ## Layout
